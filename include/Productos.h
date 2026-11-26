@@ -25,6 +25,8 @@ public:
     void setIdCategoria(int);
     void setIdSubcategoria(int);
     void setObservacion(std::string);
+    void setBloqueadoVenta(bool);
+    void setRevisarStock(bool);
 
     int getIdProducto() const;
     std::string getNombreProducto() const;
@@ -42,10 +44,15 @@ public:
     int getIdCategoria() const;
     int getIdSubcategoria() const;
     std::string getObservacion() const;
+    bool getBloqueadoVenta() const;
+    bool getRevisarStock() const;
     void lecturaProducto();
     void altaProducto();
 
 private:
+    void formularioAlta(const std::string& eanInicial, bool preguntarEsAdicional);
+    void procesarEanPendientes();
+
     int _idProducto;
     std::string _Nombreproducto;
     std::string _marcaProducto;
@@ -62,4 +69,6 @@ private:
     int _idSubcategoria;
     int _idCategoria;
     std::string _observacion;
+    bool _bloqueadoVenta;
+    bool _revisarStock;
 };

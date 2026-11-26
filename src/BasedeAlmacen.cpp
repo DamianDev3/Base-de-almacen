@@ -1,5 +1,6 @@
 #include "../include/BasedeAlmacen.h"
 #include "../include/GestorBaseDatos.h"
+#include "../include/Consola.h"
 #include <iostream>
 #include <cstring>
 #include <string> 
@@ -7,11 +8,7 @@
 using namespace std;
 void BasedeAlmacen::MostrarBaseAlmacen()
 {
-    system("cls");
-    
-cout << "================================================================================" << endl;
-    cout << "                             BASE DE ALMACEN - PRODUCTOS                        " << endl;
-    cout << "================================================================================" << endl;
+    Consola::pantallaTitulo("BASE DE ALMACEN - PRODUCTOS");
     cout << " [ Codigo: ] | EAN Principal: " << endl;
     cout << " -------------------------------------------------------------------------------" << endl;
     cout << "  Categoria      : " << endl;
@@ -31,6 +28,6 @@ cout << "=======================================================================
     cout << "  Observacion    : " << endl;
     cout << "================================================================================" << endl;
 
-    system("pause");
+    Consola::pausa();
 
 }

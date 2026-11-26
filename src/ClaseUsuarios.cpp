@@ -1,6 +1,8 @@
 #include "../include/ClaseUsuarios.h"
 #include "../include/GestorBaseDatos.h"
 #include "../include/Selector.h"
+#include "../include/Entrada.h"
+#include "../include/Consola.h"
 #include <iostream>
 #include <cstring>
 #include <string>
@@ -88,7 +90,7 @@ void ClaseUsuarios::cargaDeUsuario()
         cout << "Usuario: " << usuarioActual.getNombreUsuario() << endl;
         cout << "Rol: " << usuarioActual.getRolUsuario() << endl;
         cout << "================================" << endl;
-        system("pause");
+        Consola::pausa();
         return;
     }
 
@@ -103,7 +105,7 @@ void ClaseUsuarios::cargaDeUsuario()
     if (opcion == Selector::CANCELADO || opcion == 0)
     {
         cout << "Alta de usuario cancelada." << endl;
-        system("pause");
+        Consola::pausa();
         return;
     }
 
@@ -119,72 +121,51 @@ void ClaseUsuarios::cargaDeUsuario()
     {
         _rolUsuario = "VENDEDOR";
     }
-    cout << "Rol elegido: " << _rolUsuario << endl << endl;
 
-    do
-    {
-        cout << "Nombre del usuario: ";
-        if (!getline(cin >> ws, _nombreUsuario))
-        {
-            cout << "Sin entrada. Alta de usuario cancelada." << endl;
-            system("pause");
-            return;
-        }
-        if (_nombreUsuario.empty())
-        {
-            cout << "El nombre no puede quedar vacio." << endl;
-        }
-    } while (_nombreUsuario.empty());
+    Consola::pantallaTitulo("ALTA DE USUARIO", "Rol: " + _rolUsuario);
 
-    do
+    if (!Entrada::leerNombrePersona("Nombre del usuario: ", _nombreUsuario))
     {
-        cout << "Apellido del usuario: ";
-        if (!getline(cin >> ws, _apellidoUsuario))
-        {
-            cout << "Sin entrada. Alta de usuario cancelada." << endl;
-            system("pause");
-            return;
-        }
-        if (_apellidoUsuario.empty())
-        {
-            cout << "El apellido no puede quedar vacio." << endl;
-        }
-    } while (_apellidoUsuario.empty());
+        cout << "Sin entrada. Alta de usuario cancelada." << endl;
+        Consola::pausa();
+        return;
+    }
 
-    do
+    if (!Entrada::leerNombrePersona("Apellido del usuario: ", _apellidoUsuario))
     {
-        cout << "Contrasena del usuario: ";
-        if (!getline(cin >> ws, _password))
-        {
-            cout << "Sin entrada. Alta de usuario cancelada." << endl;
-            system("pause");
-            return;
-        }
-        if (_password.empty())
-        {
-            cout << "La contrasena no puede quedar vacia." << endl;
-        }
-    } while (_password.empty());
+        cout << "Sin entrada. Alta de usuario cancelada." << endl;
+        Consola::pausa();
+        return;
+    }
+
+    if (!Entrada::leerTextoLibre("Contrasena del usuario: ", _password, true, ""))
+    {
+        cout << "Sin entrada. Alta de usuario cancelada." << endl;
+        Consola::pausa();
+        return;
+    }
 
     string confirmacion;
-    do
+    while (true)
     {
-        cout << "Repita la contrasena: ";
-        if (!getline(cin >> ws, confirmacion))
+        if (!Entrada::leerTextoLibre("Repita la contrasena: ", confirmacion, true, ""))
         {
             cout << "Sin entrada. Alta de usuario cancelada." << endl;
-            system("pause");
+            Consola::pausa();
             return;
         }
-        if (confirmacion != _password)
+
+        if (confirmacion == _password)
         {
-            cout << "Las contrasenas no coinciden. Intente de nuevo." << endl;
+            break;
         }
-    } while (confirmacion != _password);
+
+        cout << "Las contrasenas no coinciden. Intente de nuevo." << endl;
+    }
 
     GestorBaseDatos altaUsuario;
     altaUsuario.AltaDeUsuario(_nombreUsuario, _apellidoUsuario, _rolUsuario, _password);
 
-    system("pause");
+    Consola::pausa();
 }
 

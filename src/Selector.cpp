@@ -1,7 +1,9 @@
 #include "../include/Selector.h"
+#include "../include/Consola.h"
 #include "../include/rlutil.h"
 #include "../include/ClaseUsuarios.h"
 #include "../include/GestorBaseDatos.h"
+#include <algorithm>
 #include <cstdlib>
 #include <iostream>
 
@@ -41,6 +43,7 @@ namespace
     {
         if (Selector::hayConsola())
         {
+            std::cout.flush();
             rlutil::cls();
         }
     }
@@ -78,7 +81,7 @@ namespace
         return -1;
     }
 
-    void dibujarTitulo(const string& titulo, const string& ayuda)
+    int dibujarTitulo(const string& titulo, const string& ayuda)
     {
         ClaseUsuarios usuarioActual = ClaseUsuarios::getUsuarioLogeado();
         bool hayUsuario = !usuarioActual.getNombreUsuario().empty() &&
@@ -86,36 +89,125 @@ namespace
 
         bool stockBajo = false;
         GestorBaseDatos bd;
-        
+
         if (bd.consultarStock() == true)
         {
             stockBajo = true;
         }
 
         limpiarPantalla();
+        Consola::mostrarCursor();
 
-        cout << "========================================================" << endl;
-        cout << " " << titulo << endl;
-        if (hayUsuario)
+        if (!Selector::hayConsola())
         {
-            cout << "Usuario Actual: " << usuarioActual.getNombreUsuario() << " " << usuarioActual.getApellidoUsuario() << endl;
-            cout << "Rol: " << usuarioActual.getRolUsuario() << endl;
-            
+            cout << "========================================================" << endl;
+            cout << " " << titulo << endl;
+            if (hayUsuario)
+            {
+                cout << "Usuario Actual: " << usuarioActual.getNombreUsuario() << " " << usuarioActual.getApellidoUsuario() << endl;
+                cout << "Rol: " << usuarioActual.getRolUsuario() << endl;
+            }
+            if (stockBajo == true && usuarioActual.getRolUsuario() == "ADMINISTRADOR")
+            {
+                cout << "Se detecto un producto bajo en stock, desea generar la compra de hoy?" << endl;
+            }
+            else if (stockBajo == true && usuarioActual.getRolUsuario() == "VENDEDOR")
+            {
+                cout << "Se genero la compra de hoy por faltante de stock" << endl;
+            }
+            cout << "========================================================" << endl;
+            cout << " " << ayuda << endl << endl;
+            return 0;
         }
-        if (stockBajo == true && usuarioActual.getRolUsuario() == "ADMINISTRADOR")
+
+        int ancho = Consola::ancho();
+        int alto = Consola::alto();
+
+        Consola::linea(1);
+
+        string usuario = hayUsuario
+            ? "USUARIO: " + usuarioActual.getNombreUsuario() + " " + usuarioActual.getApellidoUsuario()
+            : "";
+        string fecha = "FECHA: " + Consola::fechaHora();
+
+        string lineaUsuario = usuario;
+        if (!lineaUsuario.empty() && !fecha.empty())
         {
-            cout << "Se detecto un producto bajo en stock, desea generar la compra de hoy?" <<endl;
-            
+            lineaUsuario += "   ";
         }
-        else if (stockBajo == true && usuarioActual.getRolUsuario() == "VENDEDOR")
+        lineaUsuario += fecha;
+        Consola::textoCentrado(2, Consola::recortar(lineaUsuario, ancho - 4));
+
+        string rol = hayUsuario ? "ROL: " + usuarioActual.getRolUsuario() : "";
+        string lineaEstado = rol;
+        if (!lineaEstado.empty())
         {
-            cout << "Se genero la compra de hoy por faltante de stock" <<endl;
-        
+            lineaEstado += "   ";
         }
-        cout << "========================================================" << endl;
-        cout << " " << ayuda << endl << endl;
+        lineaEstado += string("STOCK BAJO: ") + (stockBajo ? "SI" : "NO");
+        Consola::textoCentrado(3, Consola::recortar(lineaEstado, ancho - 4));
+
+        vector<string> lineasTitulo;
+        size_t inicioTitulo = 0;
+        while (inicioTitulo <= titulo.size())
+        {
+            size_t finTitulo = titulo.find('\n', inicioTitulo);
+            if (finTitulo == string::npos)
+            {
+                lineasTitulo.push_back(titulo.substr(inicioTitulo));
+                break;
+            }
+            lineasTitulo.push_back(titulo.substr(inicioTitulo, finTitulo - inicioTitulo));
+            inicioTitulo = finTitulo + 1;
+        }
+
+        int maxLineasTitulo = alto - 13;
+        if (maxLineasTitulo < 1)
+        {
+            maxLineasTitulo = 1;
+        }
+
+        int fila = 4;
+        for (size_t i = 0;
+             i < lineasTitulo.size() && (int)i < maxLineasTitulo && fila <= alto - 3;
+             i++, fila++)
+        {
+            Consola::textoCentrado(fila, Consola::recortar(lineasTitulo[i], ancho - 4));
+        }
+
+        if (fila <= alto - 2)
+        {
+            Consola::linea(fila);
+            fila++;
+        }
+
+        if (stockBajo && hayUsuario && fila <= alto - 3)
+        {
+            string aviso = (usuarioActual.getRolUsuario() == "ADMINISTRADOR")
+                ? "Hay productos con stock bajo. Revisa Comprar hoy."
+                : "Hay productos con stock bajo.";
+            Consola::textoCentrado(fila, Consola::recortar(aviso, ancho - 4));
+            fila++;
+        }
+
+        int filaOpciones = fila + 1;
+        if (filaOpciones > alto - 4)
+        {
+            filaOpciones = alto - 4;
+        }
+        if (filaOpciones < 7)
+        {
+            filaOpciones = 7;
+        }
+
+        if (alto > 2)
+        {
+            Consola::linea(alto - 1);
+            Consola::textoCentrado(alto, Consola::recortar(ayuda, ancho - 4));
+        }
+
+        return filaOpciones;
     }
-
     bool lineaANumero(const string& linea, int& numero)
     {
         if (linea.empty())
@@ -133,6 +225,12 @@ namespace
 
         numero = static_cast<int>(valor);
         return true;
+    }
+
+    int devolverSeleccion(int valor)
+    {
+        Consola::prepararEntrada();
+        return valor;
     }
 }
 
@@ -173,7 +271,7 @@ int elegirOpcion(const string& titulo, const vector<pair<int, string>>& opciones
 {
     if (opciones.empty())
     {
-        return CANCELADO;
+        return devolverSeleccion(CANCELADO);
     }
 
     if (!hayConsola())
@@ -193,7 +291,7 @@ int elegirOpcion(const string& titulo, const vector<pair<int, string>>& opciones
 
             if (!getline(cin, linea))
             {
-                return CANCELADO;
+                return devolverSeleccion(CANCELADO);
             }
 
             if (linea.empty())
@@ -208,7 +306,7 @@ int elegirOpcion(const string& titulo, const vector<pair<int, string>>& opciones
                 {
                     if (opciones[i].first == valor)
                     {
-                        return valor;
+                        return devolverSeleccion(valor);
                     }
                 }
             }
@@ -219,22 +317,77 @@ int elegirOpcion(const string& titulo, const vector<pair<int, string>>& opciones
 
     prepararColores();
     int seleccion = 0;
+    int totalOpciones = (int)opciones.size();
+    if (totalOpciones == 0)
+    {
+        return devolverSeleccion(CANCELADO);
+    }
+
+    int filaInicio = dibujarTitulo(titulo, "Usa las flechas arriba/abajo y Enter (o apreta el numero directo)");
+    int ancho = Consola::ancho();
+    int alto = Consola::alto();
+    int filasDisponibles = alto - filaInicio - 2;
+    if (filasDisponibles < 1)
+    {
+        filasDisponibles = 1;
+    }
+
+    int columnas = (totalOpciones + filasDisponibles - 1) / filasDisponibles;
+    if (columnas < 1)
+    {
+        columnas = 1;
+    }
+
+    int anchoColumna = ancho / columnas;
+    if (anchoColumna < 12)
+    {
+        anchoColumna = 12;
+    }
+
+    int anchoMax = 0;
+    for (auto& opcion : opciones)
+    {
+        string texto = to_string(opcion.first) + "- " + opcion.second;
+        int largo = Consola::largoVisible(texto) + 2;
+        if (largo > anchoMax)
+        {
+            anchoMax = largo;
+        }
+    }
+
+    int xBase = 2;
+    if (columnas == 1)
+    {
+        xBase = (ancho - anchoMax) / 2;
+        if (xBase < 2)
+        {
+            xBase = 2;
+        }
+    }
 
     while (true)
     {
-        dibujarTitulo(titulo, "Usa las flechas arriba/abajo y Enter (o apreta el numero directo)");
-
-        for (size_t i = 0; i < opciones.size(); i++)
+        for (int i = 0; i < totalOpciones; i++)
         {
-            if ((int)i == seleccion)
+            int fila = i % filasDisponibles;
+            int columna = i / filasDisponibles;
+            int x = xBase + columna * anchoColumna;
+            int y = filaInicio + fila;
+
+            string texto = (i == seleccion ? "> " : "  ")
+                         + to_string(opciones[i].first) + "- " + opciones[i].second;
+            texto = Consola::recortar(texto, anchoColumna - 2);
+
+            if (i == seleccion)
             {
                 rlutil::setColor(rlutil::LIGHTCYAN);
-                cout << "  > " << opciones[i].first << "- " << opciones[i].second << endl;
-                rlutil::resetColor();
             }
-            else
+
+            Consola::textoEn(x, y, texto);
+
+            if (i == seleccion)
             {
-                cout << "    " << opciones[i].first << "- " << opciones[i].second << endl;
+                rlutil::resetColor();
             }
         }
 
@@ -250,11 +403,11 @@ int elegirOpcion(const string& titulo, const vector<pair<int, string>>& opciones
         }
         else if (tecla == TECLA_ENTER)
         {
-            return opciones[seleccion].first;
+            return devolverSeleccion(opciones[seleccion].first);
         }
         else if (tecla == TECLA_ESCAPE || tecla == TECLA_FIN)
         {
-            return CANCELADO;
+            return devolverSeleccion(CANCELADO);
         }
         else
         {
@@ -266,7 +419,7 @@ int elegirOpcion(const string& titulo, const vector<pair<int, string>>& opciones
                 {
                     if (opciones[i].first == digito)
                     {
-                        return digito;
+                        return devolverSeleccion(digito);
                     }
                 }
             }
@@ -276,6 +429,8 @@ int elegirOpcion(const string& titulo, const vector<pair<int, string>>& opciones
 
 bool confirmar(const string& pregunta, bool porDefecto)
 {
+    Consola::prepararEntrada();
+
     if (!hayConsola())
     {
         while (true)
@@ -310,47 +465,37 @@ bool confirmar(const string& pregunta, bool porDefecto)
     prepararColores();
     int seleccion = porDefecto ? 0 : 1;
 
-    string base = pregunta + "  (s/n)   ";
-    int largoDibujado = 0;
+    int fila = 1;
+    CONSOLE_SCREEN_BUFFER_INFO infoConfirmacion;
+    if (GetConsoleScreenBufferInfo(GetStdHandle(STD_OUTPUT_HANDLE), &infoConfirmacion))
+    {
+        fila = infoConfirmacion.dwCursorPosition.Y - infoConfirmacion.srWindow.Top + 1;
+    }
+    if (fila < 1)
+    {
+        fila = 1;
+    }
+    if (fila > Consola::alto() - 1)
+    {
+        fila = Consola::alto() - 1;
+    }
+
+    auto terminar = [&](bool valor)
+    {
+        int siguiente = std::min(fila + 1, Consola::alto());
+        Consola::textoEn(1, siguiente, "");
+        return valor;
+    };
 
     while (true)
     {
-        cout << "\r" << string(largoDibujado, ' ') << "\r";
-
-        cout << base;
-
         string opcionSi = (seleccion == 0) ? "[ Si ]" : "  Si  ";
         string opcionNo = (seleccion == 1) ? "[ No ]" : "  No  ";
+        string texto = pregunta + "  (s/n)   " + opcionSi + "   " + opcionNo;
+        texto = Consola::recortar(texto, Consola::ancho() - 4);
 
-        if (seleccion == 0)
-        {
-            rlutil::setColor(rlutil::LIGHTCYAN);
-        }
-        cout << opcionSi;
-        if (seleccion == 0)
-        {
-            rlutil::resetColor();
-        }
-
-        cout << "   ";
-
-        if (seleccion == 1)
-        {
-            rlutil::setColor(rlutil::LIGHTCYAN);
-        }
-        cout << opcionNo;
-        if (seleccion == 1)
-        {
-            rlutil::resetColor();
-        }
-
-        cout.flush();
-
-        int largo = (int)(base.size() + opcionSi.size() + 3 + opcionNo.size());
-        if (largo > largoDibujado)
-        {
-            largoDibujado = largo;
-        }
+        Consola::textoEn(1, fila, string(Consola::ancho(), ' '));
+        Consola::textoCentrado(fila, texto);
 
         int tecla = leerTecla();
 
@@ -361,27 +506,19 @@ bool confirmar(const string& pregunta, bool porDefecto)
         }
         else if (tecla == TECLA_ENTER)
         {
-            rlutil::resetColor();
-            cout << endl;
-            return seleccion == 0;
+            return terminar(seleccion == 0);
         }
         else if (tecla == 's' || tecla == 'S')
         {
-            rlutil::resetColor();
-            cout << endl;
-            return true;
+            return terminar(true);
         }
         else if (tecla == 'n' || tecla == 'N')
         {
-            rlutil::resetColor();
-            cout << endl;
-            return false;
+            return terminar(false);
         }
         else if (tecla == TECLA_ESCAPE || tecla == TECLA_FIN)
         {
-            rlutil::resetColor();
-            cout << endl;
-            return false;
+            return terminar(false);
         }
     }
 }
@@ -390,7 +527,7 @@ int elegirDeLista(const string& titulo, const vector<pair<int, string>>& items)
 {
     if (items.empty())
     {
-        return CANCELADO;
+        return devolverSeleccion(CANCELADO);
     }
 
     if (!hayConsola())
@@ -410,7 +547,7 @@ int elegirDeLista(const string& titulo, const vector<pair<int, string>>& items)
 
             if (!getline(cin, linea))
             {
-                return CANCELADO;
+                return devolverSeleccion(CANCELADO);
             }
 
             if (linea.empty())
@@ -427,14 +564,14 @@ int elegirDeLista(const string& titulo, const vector<pair<int, string>>& items)
 
             if (id == 0)
             {
-                return CANCELADO;
+                return devolverSeleccion(CANCELADO);
             }
 
             for (size_t i = 0; i < items.size(); i++)
             {
                 if (items[i].first == id)
                 {
-                    return id;
+                    return devolverSeleccion(id);
                 }
             }
 
@@ -443,13 +580,19 @@ int elegirDeLista(const string& titulo, const vector<pair<int, string>>& items)
     }
 
     prepararColores();
-    const int POR_PAGINA = 12;
+    const int altoPantalla = Consola::alto();
+    const int POR_PAGINA = std::max(5, std::min(40, altoPantalla - 10));
 
     int total = (int)items.size();
     int paginas = (total + POR_PAGINA - 1) / POR_PAGINA;
     int seleccion = 0;
     string idEscrito = "";
     string aviso = "";
+
+    int filaInicio = dibujarTitulo(titulo, "Flechas: mover | Enter: elegir | Escribi el ID | 0: cancelar");
+    int alto = Consola::alto();
+    int ancho = Consola::ancho();
+    int paginaAnterior = -1;
 
     while (true)
     {
@@ -461,29 +604,58 @@ int elegirDeLista(const string& titulo, const vector<pair<int, string>>& items)
             fin = total;
         }
 
-        dibujarTitulo(titulo, "Flechas: mover | Enter: elegir | Escribi el ID | 0: cancelar");
+        if (pagina != paginaAnterior)
+        {
+            for (int filaLimpia = filaInicio; filaLimpia <= alto - 2; filaLimpia++)
+            {
+                Consola::textoEn(1, filaLimpia, string(ancho - 1, ' '));
+            }
+            paginaAnterior = pagina;
+        }
 
         for (int i = inicio; i < fin; i++)
         {
+            string texto = (i == seleccion ? " > ID " : "   ID ")
+                         + to_string(items[i].first) + " | " + items[i].second;
+            texto = Consola::recortar(texto, Consola::ancho() - 4);
+
             if (i == seleccion)
             {
                 rlutil::setColor(rlutil::LIGHTCYAN);
-                cout << " > ID " << items[i].first << " | " << items[i].second << endl;
-                rlutil::resetColor();
             }
-            else
+
+            Consola::textoCentrado(filaInicio + (i - inicio), texto);
+
+            if (i == seleccion)
             {
-                cout << "   ID " << items[i].first << " | " << items[i].second << endl;
+                rlutil::resetColor();
             }
         }
 
-        cout << endl;
-        cout << " Pagina " << (pagina + 1) << " de " << paginas
-             << " | Total: " << total << endl;
-        cout << " ID: " << idEscrito << "_" << endl;
-        if (!aviso.empty())
+        int fila = filaInicio + (fin - inicio) + 1;
+
+        for (int filaLimpia = fila; filaLimpia <= alto - 2; filaLimpia++)
         {
-            cout << " " << aviso << endl;
+            Consola::textoEn(1, filaLimpia, string(ancho - 1, ' '));
+        }
+
+        if (fila < alto - 1)
+        {
+            string paginaTexto = " Pagina " + to_string(pagina + 1) + " de " + to_string(paginas)
+                               + " | Total: " + to_string(total);
+            Consola::textoCentrado(fila, paginaTexto);
+            fila++;
+        }
+
+        if (fila < alto - 1)
+        {
+            Consola::textoCentrado(fila, " ID: " + idEscrito + "_");
+            fila++;
+        }
+
+        if (!aviso.empty() && fila < alto - 1)
+        {
+            Consola::textoCentrado(fila, Consola::recortar(" " + aviso, Consola::ancho() - 4));
         }
 
         int tecla = leerTecla();
@@ -518,7 +690,7 @@ int elegirDeLista(const string& titulo, const vector<pair<int, string>>& items)
         {
             if (idEscrito.empty())
             {
-                return items[seleccion].first;
+                return devolverSeleccion(items[seleccion].first);
             }
 
             int id = atoi(idEscrito.c_str());
@@ -526,7 +698,7 @@ int elegirDeLista(const string& titulo, const vector<pair<int, string>>& items)
             {
                 if (items[i].first == id)
                 {
-                    return id;
+                    return devolverSeleccion(id);
                 }
             }
 
@@ -542,7 +714,7 @@ int elegirDeLista(const string& titulo, const vector<pair<int, string>>& items)
         }
         else if (tecla == TECLA_ESCAPE || tecla == TECLA_FIN)
         {
-            return CANCELADO;
+            return devolverSeleccion(CANCELADO);
         }
         else
         {
@@ -552,7 +724,7 @@ int elegirDeLista(const string& titulo, const vector<pair<int, string>>& items)
             {
                 if (idEscrito.empty() && digito == 0)
                 {
-                    return CANCELADO;
+                    return devolverSeleccion(CANCELADO);
                 }
                 idEscrito += (char)('0' + digito);
                 aviso = "";

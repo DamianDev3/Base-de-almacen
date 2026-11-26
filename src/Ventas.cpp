@@ -1,6 +1,8 @@
 #include "Ventas.h"
 #include "../include/Productos.h"
 #include "../include/GestorBaseDatos.h"
+#include "../include/Consola.h"
+#include "../include/Entrada.h"
 #include "../include/Formato.h"
 #include <cmath>
 #include <ctime>
@@ -229,22 +231,9 @@ void Ventas::registrarPagoCliente()
 {
     cout << "Total de la venta: $" << dinero(_totalVenta) << endl;
     double pagado = 0.0;
-    while (true)
+    if (!Entrada::leerDecimal("Cuanto abono el cliente? $", pagado, 0.0, 1000000000.0))
     {
-        cout << "Cuanto abono el cliente? $";
-        cin >> pagado;
-        if (cin.eof())
-        {
-            pagado = _totalVenta;
-            break;
-        }
-        if (!cin.fail() && pagado >= 0.0)
-        {
-            break;
-        }
-        cin.clear();
-        cin.ignore(10000, '\n');
-        cout << "Monto invalido." << endl;
+        pagado = _totalVenta;
     }
     _totalPagado = redondearCentavos(pagado);
     _diferenciaDePago = redondearCentavos(_totalPagado - _totalVenta);
@@ -273,15 +262,16 @@ void Ventas::anular(const std::string& usuario, const std::string& motivo)
         _fechaHoraAnulacion = "";
     }
 
-    cout << "Observacion: ";
-    cin >> ws;
-    getline(cin, _observacion);
+    std::string observacion;
+    if (Entrada::leerTextoLibre("Observacion: ", observacion, false, ""))
+    {
+        _observacion = observacion;
+    }
 }
 
 void Ventas::mostrarTicket(const Productos& producto, int cantidad)
 {
-    cout << endl;
-    cout << "=================== TICKET DE VENTA ===================" << endl;
+    Consola::pantallaTitulo("TICKET DE VENTA");
     if (_idVenta > 0)
     {
         cout << " Venta N° : " << _idVenta << endl;
@@ -296,13 +286,17 @@ void Ventas::mostrarTicket(const Productos& producto, int cantidad)
     cout << " -------------------------------------------------------" << endl;
     cout << " TOTAL    : $" << dinero(_totalVenta) << endl;
     cout << " Pagado   : $" << dinero(_totalPagado) << endl;
-    if (_diferenciaDePago >= 0.0)
+    if (_diferenciaDePago > 0.0)
     {
         cout << " Diferencia de pago: $" << dinero(_diferenciaDePago) << " (vuelto)" << endl;
     }
-    else
+    else if (_diferenciaDePago < 0.0)
     {
         cout << " Diferencia de pago: $" << dinero(-_diferenciaDePago) << " (falta)" << endl;
+    }
+    else
+    {
+        cout << " Diferencia de pago: $0.00 (pago exacto)" << endl;
     }
     cout << " Estado   : " << (_estadoVenta ? "CONFIRMADA" : "ANULADA") << endl;
     cout << " Movimiento: " << _tipoMovimiento << endl;

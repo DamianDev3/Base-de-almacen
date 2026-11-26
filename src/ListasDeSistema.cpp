@@ -16,6 +16,7 @@ ListasDeSistema::ListasDeSistema()
     _medioDePago = "Sin_medio_de_pago:";
     _estadoDeVenta = "Sin_estado_de_venta:";
     _unidadDeMedicion = "Sin_unidad_de_medicion:";
+    _siNo = "SI,NO";
 }
 
 ListasDeSistema::ListasDeSistema(std::string rolDeSistema, std::string revisionPrecio, std::string estadoCompra, std::string direccionstock, std::string tipoMovimiento, std::string motivoCorreccion, std::string MediodePago, std::string EstadoVenta, std::string unidadMedicion)
@@ -29,6 +30,7 @@ ListasDeSistema::ListasDeSistema(std::string rolDeSistema, std::string revisionP
     _medioDePago = MediodePago;
     _estadoDeVenta = EstadoVenta;
     _unidadDeMedicion = unidadMedicion;
+    _siNo = "SI,NO";
 }
 
 void ListasDeSistema::setRoldeSistema(std::string rolSistema)
@@ -77,6 +79,11 @@ void ListasDeSistema::setUnidadMedicion(std::string UnidadMedicion)
     _unidadDeMedicion = UnidadMedicion;
 }
 
+void ListasDeSistema::setSiNo(std::string siNo)
+{
+    _siNo = siNo;
+}
+
 string ListasDeSistema::getRolsistema() const
 {
     return _rolDelsistema;
@@ -118,4 +125,9 @@ string ListasDeSistema::getEstadoVenta() const
 std::string ListasDeSistema::getUnidadMedicon() const
 {
     return _unidadDeMedicion;
+}
+
+std::string ListasDeSistema::getSiNo() const
+{
+    return _siNo;
 }

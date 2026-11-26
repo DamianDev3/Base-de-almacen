@@ -14,6 +14,7 @@ public:
     void setMediodePago(std::string);
     void setEstadodeVenta(std::string);
     void setUnidadMedicion(std::string);
+    void setSiNo(std::string);
 
     std::string getRolsistema() const;
     std::string getRevisionPrecio() const;
@@ -24,6 +25,7 @@ public:
     std::string getMediodePago() const;
     std::string getEstadoVenta() const;
     std::string getUnidadMedicon() const;
+    std::string getSiNo() const;
 
 private:
 std::string _rolDelsistema;
@@ -35,6 +37,7 @@ std::string _motivoCorreccion;
 std::string _medioDePago;
 std::string _estadoDeVenta;
 std::string _unidadDeMedicion;
+std::string _siNo;
 
 
 
