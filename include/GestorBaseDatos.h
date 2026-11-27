@@ -61,7 +61,7 @@ bool marcarEanPendienteDescartado(int idPendiente, const std::string& observacio
 
 private:
 bool buscarProductoPorEan(const std::string& ean, Productos& producto);
-bool elegirProductoOperacion(const std::string& titulo, Productos& producto, std::string& eanLeido, bool registrarPendiente = true);
+bool elegirProductoOperacion(const std::string& titulo, Productos& producto, std::string& eanLeido, bool registrarPendiente = true, int modoForzado = 0);
 sqlite3* _db;
 };
 

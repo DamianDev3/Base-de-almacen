@@ -356,11 +356,11 @@ void Productos::formularioAlta(const std::string& eanInicial, bool preguntarEsAd
     }
 
     Consola::pantallaTitulo("ALTA DE PRODUCTO COMPLETADA");
-    cout << " Codigo interno : " << _idProducto << endl;
+    cout << " ID de producto : " << _idProducto << endl;
     cout << " EAN            : " << eanPrincipal << endl;
     cout << " Producto       : " << _Nombreproducto << endl;
-    cout << " Categoria ID   : " << _idCategoria << endl;
-    cout << " Subcategoria ID: " << _idSubcategoria << endl;
+    cout << " ID de categoria: " << _idCategoria << endl;
+    cout << " ID de subcategoria: " << _idSubcategoria << endl;
     cout << " Stock inicial  : " << _stockActual << endl;
     Consola::escribirLinea('=');
     Consola::pausa();

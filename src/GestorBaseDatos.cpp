@@ -451,7 +451,7 @@ void GestorBaseDatos::AlmacenInventario()
     };
 
     const std::vector<ColumnaTabla> columnas = {
-        {"CODIGO", 6, 4},
+        {"CODIGO / ID", 12, 11},
         {"EAN", 14, 8},
         {"CATEGORIA", 18, 6},
         {"SUBCATEG.", 20, 6},
@@ -470,6 +470,8 @@ void GestorBaseDatos::AlmacenInventario()
         {"OBSERV.", 14, 5}
     };
 
+    const int espaciosCodigoEan = 3;
+
     std::vector<int> anchos;
     int anchoTabla = 0;
     for (const auto& columna : columnas)
@@ -478,6 +480,10 @@ void GestorBaseDatos::AlmacenInventario()
         anchoTabla += columna.deseado;
     }
     anchoTabla += static_cast<int>(columnas.size()) - 1;
+    if (columnas.size() > 1)
+    {
+        anchoTabla += espaciosCodigoEan - 1;
+    }
 
     const int anchoDisponible = std::max(40, Consola::ancho() - 2);
     while (anchoTabla > anchoDisponible)
@@ -519,7 +525,14 @@ void GestorBaseDatos::AlmacenInventario()
         {
             if (i > 0)
             {
-                fila += " ";
+                if (i == 1)
+                {
+                    fila.append(espaciosCodigoEan, ' ');
+                }
+                else
+                {
+                    fila += " ";
+                }
             }
             fila += ajustarColumna(valores[i], anchos[i]);
         }
@@ -581,7 +594,22 @@ void GestorBaseDatos::AlmacenInventario()
         return visibles;
     };
 
-    const int filasPorPagina = std::max(1, Consola::alto() - 10);
+    int notasInventario = 0;
+    if (!verPrecios)
+    {
+        notasInventario++;
+    }
+    if (hayProductosParaRevisar)
+    {
+        notasInventario++;
+    }
+
+    /// Se reservan las filas del titulo, encabezado, separadores, notas y pie.
+    /// El -11 deja una fila libre para que el ultimo salto de linea no haga
+    /// scrollear la pantalla al cambiar de pagina.
+    const int filasPorPagina = std::max(
+        1,
+        Consola::alto() - 11 - notasInventario);
 
     while (true)
     {
@@ -697,7 +725,7 @@ void GestorBaseDatos::AlmacenInventario()
         }
         cout << Consola::recortar(
             "[N/P] Pagina | [B] Buscar | [F] Filtrar | [L] Limpiar | [0] Salir",
-            Consola::ancho() - 4) << endl;
+            Consola::ancho() - 4) << std::flush;
 
         int tecla = Selector::leerTecla();
 
@@ -1219,7 +1247,7 @@ void GestorBaseDatos::correccionStockGeneral()
         cout << " Cantidad : " << correccion.getCatnidadcorregida() << " (" << correccion.getDireccion() << ")" << endl;
         cout << " Stock    : " << stockAnterior << " -> " << correccion.getStockResultante() << endl;
         cout << " Usuario  : " << correccion.getUsuarioCorreccion() << endl;
-        cout << " Movimiento N°: " << correccion.getIdMovimiento() << endl;
+        cout << " ID de movimiento: " << correccion.getIdMovimiento() << endl;
         cout << "===========================================================" << endl;
     }
     catch (const std::exception &e)
@@ -1779,19 +1807,28 @@ bool GestorBaseDatos::buscarProductoPorEan(const std::string& ean, Productos& pr
     return true;
 }
 
-bool GestorBaseDatos::elegirProductoOperacion(const std::string& titulo, Productos& productoElegido, std::string& eanLeido, bool registrarPendiente)
+bool GestorBaseDatos::elegirProductoOperacion(const std::string& titulo, Productos& productoElegido, std::string& eanLeido, bool registrarPendiente, int modoForzado)
 {
     const bool verPrecios = usuarioPuedeVerPrecios();
-    int modo = Selector::elegirOpcion(titulo + " - Como buscar el producto",
-    {
-        {1, "Buscar por EAN"},
-        {2, "Elegir por categoria"},
-        {0, "Cancelar"}
-    });
 
-    if (modo == Selector::CANCELADO || modo == 0)
+    int modo = 0;
+    if (modoForzado == 1 || modoForzado == 2)
     {
-        return false;
+        modo = modoForzado;
+    }
+    else
+    {
+        modo = Selector::elegirOpcion(titulo + " - Como buscar el producto",
+        {
+            {1, "Buscar por EAN"},
+            {2, "Elegir por categoria"},
+            {0, "Cancelar"}
+        });
+
+        if (modo == Selector::CANCELADO || modo == 0)
+        {
+            return false;
+        }
     }
 
     if (modo == 1)
@@ -2127,8 +2164,8 @@ void GestorBaseDatos::venderProducto()
             return true;
         });
 
-        cout << endl << "[Venta guardada en la base de datos - N° " << idVentaGuardada << "]" << endl;
-        cout << "[Movimiento de stock N° " << idMovimientoVenta << " - VENTA]" << endl;
+        cout << endl << "[Venta guardada en la base de datos - ID " << idVentaGuardada << "]" << endl;
+        cout << "[Movimiento de stock ID " << idMovimientoVenta << " - VENTA]" << endl;
     }
     catch (const std::exception &e)
     {
@@ -2237,10 +2274,10 @@ void GestorBaseDatos::venderProducto()
                 });
 
                 cout << endl << "=======================================================" << endl;
-                cout << " Venta N° " << idVentaGuardada << " anulada. Motivo: " << motivo << endl;
+                cout << " ID de venta " << idVentaGuardada << " anulada. Motivo: " << motivo << endl;
                 cout << " Anulada por: " << venta.getAnuladaPor() << endl;
                 cout << " Stock devuelto - Stock actual: " << productoVerificado.getStockActual() << endl;
-                cout << " Movimiento N°: " << idMovimientoAnulacion << endl;
+                cout << " ID de movimiento: " << idMovimientoAnulacion << endl;
                 cout << "=======================================================" << endl;
             }
             catch (const std::exception &e)
@@ -2288,9 +2325,75 @@ void GestorBaseDatos::venderProductoCarrito()
         return std::llround(importe * 100.0) / 100.0;
     };
 
-    auto elegirProducto = [&](Productos& productoElegido, std::string& eanLeido) -> bool
+    auto agregarProductoAlCarrito = [&](const Productos& producto, const std::string& eanLeido) -> bool
     {
-        return elegirProductoOperacion("Carrito", productoElegido, eanLeido);
+        int yaEnCarrito = 0;
+        for (auto& item : carrito)
+        {
+            if (item.producto.getIdProducto() == producto.getIdProducto())
+            {
+                yaEnCarrito += item.cantidad;
+            }
+        }
+
+        int disponible = producto.getStockActual() - yaEnCarrito;
+
+        cout << endl;
+        cout << "Producto: " << producto.getNombreProducto() << endl;
+        cout << "Stock disponible: " << disponible << " unidades." << endl;
+
+        int cantidad = 0;
+        if (!Entrada::leerEntero("Cantidad a agregar (0 para cancelar): ", cantidad, 0, 1000000000))
+        {
+            return false;
+        }
+
+        if (cantidad == 0)
+        {
+            return false;
+        }
+
+        if (cantidad > disponible)
+        {
+            cout << "ATENCION: la cantidad supera el stock disponible." << endl;
+            cout << "La venta dejara stock negativo y el producto quedara marcado para revision." << endl;
+        }
+
+        bool encontrado = false;
+        for (auto& item : carrito)
+        {
+            if (item.producto.getIdProducto() == producto.getIdProducto())
+            {
+                item.cantidad += cantidad;
+                item.producto = producto;
+                item.subtotal = redondear(item.producto.getPrecio() * item.cantidad);
+                item.eanLeido = eanLeido;
+                encontrado = true;
+                break;
+            }
+        }
+
+        if (!encontrado)
+        {
+            ItemCarrito item;
+            item.producto = producto;
+            item.cantidad = cantidad;
+            item.subtotal = redondear(producto.getPrecio() * cantidad);
+            item.eanLeido = eanLeido;
+            carrito.push_back(item);
+        }
+
+        int unidades = 0;
+        double total = 0.0;
+        for (auto& item : carrito)
+        {
+            unidades += item.cantidad;
+            total += item.subtotal;
+        }
+
+        cout << "Producto agregado al carrito." << endl;
+        cout << "Carrito: " << unidades << " unidad(es). Total: $" << dinero(total) << endl;
+        return true;
     };
 
     while (true)
@@ -2317,7 +2420,7 @@ void GestorBaseDatos::venderProductoCarrito()
 
         int opcion = Selector::elegirOpcion(resumen.str(),
         {
-            {1, "Agregar producto"},
+            {1, "Agregar productos"},
             {2, "Quitar producto"},
             {3, "Cobrar y confirmar"},
             {0, "Cancelar venta"}
@@ -2332,72 +2435,60 @@ void GestorBaseDatos::venderProductoCarrito()
 
         if (opcion == 1)
         {
-            Productos producto;
-            std::string eanLeido;
-            if (!elegirProducto(producto, eanLeido))
-            {
-                continue;
-            }
+            const std::string ayudaAgregar =
+                "Escanee un EAN. Enter = buscar por categoria | 0 = volver al carrito";
+            Consola::pantallaTitulo("AGREGAR PRODUCTOS", ayudaAgregar);
 
-            int yaEnCarrito = 0;
-            for (auto& item : carrito)
+            while (true)
             {
-                if (item.producto.getIdProducto() == producto.getIdProducto())
+                std::string entrada;
+                if (!Entrada::leerTextoLibre(
+                        "EAN (0 = volver, Enter = categoria): ",
+                        entrada,
+                        false,
+                        ""))
                 {
-                    yaEnCarrito += item.cantidad;
-                }
-            }
-
-            int disponible = producto.getStockActual() - yaEnCarrito;
-
-            cout << "Producto: " << producto.getNombreProducto() << endl;
-            cout << "Stock disponible: " << disponible << " unidades." << endl;
-
-            int cantidad = 0;
-            if (!Entrada::leerEntero("Cantidad a agregar (0 para cancelar): ", cantidad, 0, 1000000000))
-            {
-                cout << endl << "Sin entrada. Venta cancelada." << endl;
-                Consola::pausa();
-                return;
-            }
-
-            if (cantidad == 0)
-            {
-                continue;
-            }
-
-            if (cantidad > disponible)
-            {
-                cout << "ATENCION: la cantidad supera el stock disponible." << endl;
-                cout << "La venta dejara stock negativo y el producto quedara marcado para revision." << endl;
-            }
-
-            bool encontrado = false;
-            for (auto& item : carrito)
-            {
-                if (item.producto.getIdProducto() == producto.getIdProducto())
-                {
-                    item.cantidad += cantidad;
-                    item.producto = producto;
-                    item.subtotal = redondear(item.producto.getPrecio() * item.cantidad);
-                    item.eanLeido = eanLeido;
-                    encontrado = true;
                     break;
                 }
+
+                if (entrada == "0")
+                {
+                    break;
+                }
+
+                if (entrada.empty() || entrada == "C" || entrada == "c")
+                {
+                    Productos producto;
+                    std::string eanLeido;
+                    if (!elegirProductoOperacion("Carrito", producto, eanLeido, true, 2))
+                    {
+                        Consola::pantallaTitulo("AGREGAR PRODUCTOS", ayudaAgregar);
+                        continue;
+                    }
+
+                    agregarProductoAlCarrito(producto, eanLeido);
+                    Consola::pantallaTitulo("AGREGAR PRODUCTOS", ayudaAgregar);
+                    continue;
+                }
+
+                std::string eanNormalizado;
+                if (!Entrada::parseEan(entrada, eanNormalizado))
+                {
+                    cout << "EAN invalido: debe tener entre 8 y 14 digitos y solo numeros." << endl;
+                    continue;
+                }
+
+                Productos producto;
+                if (!buscarProductoPorEan(eanNormalizado, producto))
+                {
+                    registrarEanPendiente(eanNormalizado, "Carrito");
+                    continue;
+                }
+
+                agregarProductoAlCarrito(producto, eanNormalizado);
             }
 
-            if (!encontrado)
-            {
-                ItemCarrito item;
-                item.producto = producto;
-                item.cantidad = cantidad;
-                item.subtotal = redondear(producto.getPrecio() * cantidad);
-                item.eanLeido = eanLeido;
-                carrito.push_back(item);
-            }
-
-            cout << "Producto agregado al carrito." << endl;
-            Consola::pausa();
+            continue;
         }
         else if (opcion == 2)
         {
@@ -2664,7 +2755,7 @@ void GestorBaseDatos::venderProductoCarrito()
             }
 
             Consola::pantallaTitulo("TICKET DE VENTA");
-            cout << " Venta N° : " << idVentaGuardada << endl;
+            cout << " ID de venta : " << idVentaGuardada << endl;
             cout << " Fecha    : " << venta.getFechaFormateada() << "  Hora: " << venta.getHoraFormateada() << endl;
             cout << " Vendedor : " << venta.getVendedor() << endl;
             cout << " -------------------------------------------------------" << endl;
@@ -2774,7 +2865,7 @@ void GestorBaseDatos::venderProductoCarrito()
                         Consola::pausa();
                     }
 
-                    cout << endl << " Venta N° " << idVentaGuardada << " anulada. Motivo: " << motivo << endl;
+                    cout << endl << " ID de venta " << idVentaGuardada << " anulada. Motivo: " << motivo << endl;
                     cout << " Movimientos de anulacion: " << movimientosAnulacion << endl;
                     cout << " Stock restante:" << endl;
                     for (auto& item : carrito)
@@ -2821,7 +2912,7 @@ void GestorBaseDatos::eliminarProducto()
 
     cout << endl;
     cout << " Producto      : " << producto.getNombreProducto() << endl;
-    cout << " Codigo interno: " << producto.getIdProducto() << endl;
+    cout << " ID de producto: " << producto.getIdProducto() << endl;
     cout << " EAN           : " << eanLeido << endl;
     cout << " Stock actual  : " << producto.getStockActual() << endl;
     cout << " EAN asociados : " << eanes.size() << endl;
@@ -2889,7 +2980,7 @@ void GestorBaseDatos::mostrarVentaPorId(int idVenta, const std::string& titulo, 
         where(c(&VentaORM::idVenta) == idVenta));
     if (ventas.empty())
     {
-        cout << endl << "[!] No existe la venta N° " << idVenta << "." << endl;
+        cout << endl << "[!] No existe la venta con ID " << idVenta << "." << endl;
         Consola::pausa();
         return;
     }
@@ -2905,7 +2996,7 @@ void GestorBaseDatos::mostrarVentaPorId(int idVenta, const std::string& titulo, 
         order_by(&PagosVenta::getIdPago));
 
     Consola::pantallaTitulo(titulo);
-    cout << " Venta N°  : " << venta.idVenta << endl;
+    cout << " ID de venta : " << venta.idVenta << endl;
     cout << " Fecha     : " << venta.fechaHora << endl;
     cout << " Vendedor  : " << venta.vendedor << endl;
     cout << " Estado    : " << venta.estadoVenta << endl;
@@ -2920,7 +3011,7 @@ void GestorBaseDatos::mostrarVentaPorId(int idVenta, const std::string& titulo, 
     {
         for (auto& det : detalles)
         {
-            cout << " Codigo interno : " << det.getCodigoInterno() << endl;
+            cout << " ID de producto : " << det.getCodigoInterno() << endl;
             cout << " EAN leido      : " << det.getEanD() << endl;
             cout << " Producto       : " << det.getProductoSnapshot() << endl;
             cout << " Precio         : $" << dinero(det.getPrecio()) << endl;
@@ -3056,14 +3147,14 @@ bool GestorBaseDatos::anularVentaDesdeHistorial(int idVenta)
         where(c(&VentaORM::idVenta) == idVenta));
     if (ventas.empty())
     {
-        cout << "No existe la venta N° " << idVenta << "." << endl;
+        cout << "No existe la venta con ID " << idVenta << "." << endl;
         Consola::pausa();
         return false;
     }
 
     if (ventas.front().estadoVenta != "CONFIRMADA")
     {
-        cout << "La venta N° " << idVenta << " ya esta " << ventas.front().estadoVenta << "." << endl;
+        cout << "La venta con ID " << idVenta << " ya esta " << ventas.front().estadoVenta << "." << endl;
         Consola::pausa();
         return false;
     }
@@ -3108,7 +3199,7 @@ bool GestorBaseDatos::anularVentaDesdeHistorial(int idVenta)
         return false;
     }
 
-    if (!Selector::confirmar("¿Confirmar anulacion de la venta N° " + std::to_string(idVenta) + "?"))
+    if (!Selector::confirmar("¿Confirmar anulacion de la venta con ID " + std::to_string(idVenta) + "?"))
     {
         cout << "Anulacion cancelada." << endl;
         Consola::pausa();
@@ -3120,9 +3211,7 @@ bool GestorBaseDatos::anularVentaDesdeHistorial(int idVenta)
     return anulada;
 }
 
-bool GestorBaseDatos::anularVentaConfirmada(int idVenta,
-                                            const std::string& motivo,
-                                            const std::string& observacion)
+bool GestorBaseDatos::anularVentaConfirmada(int idVenta, const std::string& motivo,const std::string& observacion)
 {
     ClaseUsuarios usuarioActual = ClaseUsuarios::getUsuarioLogeado();
     if (usuarioActual.getRolUsuario() != "ADMINISTRADOR")
@@ -3137,13 +3226,13 @@ bool GestorBaseDatos::anularVentaConfirmada(int idVenta,
         where(c(&VentaORM::idVenta) == idVenta));
     if (ventas.empty())
     {
-        cout << "No existe la venta N° " << idVenta << "." << endl;
+        cout << "No existe la venta con ID " << idVenta << "." << endl;
         return false;
     }
 
     if (ventas.front().estadoVenta != "CONFIRMADA")
     {
-        cout << "La venta N° " << idVenta << " ya esta " << ventas.front().estadoVenta << "." << endl;
+        cout << "La venta con ID " << idVenta << " ya esta " << ventas.front().estadoVenta << "." << endl;
         return false;
     }
 
@@ -3152,7 +3241,7 @@ bool GestorBaseDatos::anularVentaConfirmada(int idVenta,
         order_by(&DetalleVenta::getIdDetalle));
     if (detalles.empty())
     {
-        cout << "No se puede anular la venta N° " << idVenta << ": no tiene detalle." << endl;
+        cout << "No se puede anular la venta con ID " << idVenta << ": no tiene detalle." << endl;
         return false;
     }
 
@@ -3168,14 +3257,14 @@ bool GestorBaseDatos::anularVentaConfirmada(int idVenta,
         int idProducto = 0;
         if (!Entrada::parseEntero(detalle.getCodigoInterno(), idProducto) || idProducto <= 0)
         {
-            cout << "No se puede anular: el detalle N° " << detalle.getIdDetalle()
-                 << " no tiene un codigo interno valido." << endl;
+            cout << "No se puede anular: el detalle con ID " << detalle.getIdDetalle()
+                 << " no tiene un ID de producto valido." << endl;
             return false;
         }
 
         if (detalle.getCantidadP() <= 0)
         {
-            cout << "No se puede anular: el detalle N° " << detalle.getIdDetalle()
+            cout << "No se puede anular: el detalle con ID " << detalle.getIdDetalle()
                  << " no tiene una cantidad valida." << endl;
             return false;
         }
@@ -3185,7 +3274,7 @@ bool GestorBaseDatos::anularVentaConfirmada(int idVenta,
         if (productos.empty())
         {
             cout << "No se puede anular: el producto " << detalle.getProductoSnapshot()
-                 << " (codigo " << idProducto << ") ya no existe." << endl;
+                 << " (ID de producto " << idProducto << ") ya no existe." << endl;
             return false;
         }
 
@@ -3260,7 +3349,7 @@ bool GestorBaseDatos::anularVentaConfirmada(int idVenta,
     }
 
     cout << endl << "=======================================================" << endl;
-    cout << " Venta N° " << idVenta << " anulada." << endl;
+    cout << " ID de venta " << idVenta << " anulada." << endl;
     cout << " Motivo    : " << motivoFinal << endl;
     cout << " Anulada por: " << usuarioNombre << endl;
     cout << " Movimientos: " << lineas.size() << " linea(s) repuesta(s)." << endl;
@@ -3294,10 +3383,10 @@ void GestorBaseDatos::mostrarUltimoDetalle()
     DetalleVenta ultimo = detalles.back();
 
     Consola::pantallaTitulo("ULTIMO DETALLE DE VENTA");
-    cout << " Detalle N° : " << ultimo.getIdDetalle() << endl;
-    cout << " Venta N°   : " << ultimo.getIdVenta() << endl;
+    cout << " ID de detalle : " << ultimo.getIdDetalle() << endl;
+    cout << " ID de venta   : " << ultimo.getIdVenta() << endl;
     cout << " ---------------------------------------------------------" << endl;
-    cout << " Codigo interno : " << ultimo.getCodigoInterno() << endl;
+    cout << " ID de producto : " << ultimo.getCodigoInterno() << endl;
     cout << " EAN            : " << ultimo.getEanD() << endl;
     cout << " Producto       : " << ultimo.getProductoSnapshot() << endl;
     cout << " Cantidad       : " << ultimo.getCantidadP() << endl;
@@ -3369,13 +3458,13 @@ void GestorBaseDatos::MovimientosStock()
     for (int i = inicio; i < (int)movimientos.size(); i++)
     {
         MovimientoStock &mov = movimientos[i];
-        cout << " ID mov.   : " << mov.getIdMovimiento() << endl;
+        cout << " ID de movimiento: " << mov.getIdMovimiento() << endl;
         cout << " Fecha     : " << mov.getFechaHora() << endl;
         cout << " Tipo      : " << mov.getTipoMovimiento() << endl;
         cout << " -----------------------------------------------------------" << endl;
         cout << " Producto  : " << mov.getProducto() << endl;
         cout << " EAN       : " << mov.getEanLeido() << endl;
-        cout << " Codigo    : " << mov.getCodigoInterno() << endl;
+        cout << " ID de producto : " << mov.getCodigoInterno() << endl;
         if (!mov.getMotivo().empty())
         {
             cout << " Motivo    : " << mov.getMotivo() << endl;
@@ -3855,7 +3944,7 @@ void GestorBaseDatos::consultarComparador()
     if (tieneProducto)
     {
         cout << " Producto: " << producto.getNombreProducto()
-             << " (codigo " << producto.getIdProducto() << ")" << endl;
+             << " (ID " << producto.getIdProducto() << ")" << endl;
     }
     else
     {
@@ -3939,7 +4028,7 @@ void GestorBaseDatos::compraHoyHistorial()
     for (int i = inicio; i < (int)compras.size(); i++)
     {
         MovimientoStock &mov = compras[i];
-        cout << " ID mov.   : " << mov.getIdMovimiento() << endl;
+        cout << " ID de movimiento: " << mov.getIdMovimiento() << endl;
         cout << " Fecha     : " << mov.getFechaHora() << endl;
         cout << " Producto  : " << mov.getProducto() << endl;
         cout << " EAN       : " << mov.getEanLeido() << endl;
@@ -3994,7 +4083,7 @@ bool GestorBaseDatos::compararEan(std::string eanAcomparar)
 
     cout << "EAN: " << eanAcomparar << endl;
     cout << "Pertenece al producto: " << productoEncontrado.getNombreProducto() << endl;
-    cout << "ID: " << productoEncontrado.getIdProducto() << endl;
+    cout << "ID de producto: " << productoEncontrado.getIdProducto() << endl;
     cout << "Tipo: " << (eanEncontrado.getEanEsAdicional() ? "ADICIONAL" : "PRINCIPAL") << endl;
     Consola::pausa();
 
@@ -4226,7 +4315,7 @@ bool GestorBaseDatos::AgregarEanAProducto(int idProducto, const std::string& ean
         where(c(&Productos::getIdProducto) == idProducto));
     if (productos.empty())
     {
-        cout << "No existe el producto con codigo interno " << idProducto << "." << endl;
+        cout << "No existe el producto con ID " << idProducto << "." << endl;
         Consola::pausa();
         return false;
     }
@@ -4244,7 +4333,7 @@ bool GestorBaseDatos::AgregarEanAProducto(int idProducto, const std::string& ean
         if (!productosDuenio.empty())
         {
             cout << "Pertenece al producto: " << productosDuenio.front().getNombreProducto()
-                 << " (codigo " << productosDuenio.front().getIdProducto() << ")." << endl;
+                 << " (ID " << productosDuenio.front().getIdProducto() << ")." << endl;
         }
 
         if (eanExistente.getIdProductoorigen() == idProducto)
@@ -4285,7 +4374,7 @@ bool GestorBaseDatos::AgregarEanAProducto(int idProducto, const std::string& ean
     cout << endl << "EAN agregado correctamente." << endl;
     cout << " EAN           : " << eanNormalizado << endl;
     cout << " Producto      : " << producto.getNombreProducto() << endl;
-    cout << " Codigo interno: " << producto.getIdProducto() << endl;
+    cout << " ID de producto: " << producto.getIdProducto() << endl;
     cout << " Tipo          : " << (seraPrincipal ? "PRINCIPAL" : "ADICIONAL") << endl;
     if (seraPrincipal)
     {
@@ -4329,7 +4418,7 @@ bool GestorBaseDatos::AgregarEanAProductoConSeleccion(const std::string& eanNuev
         if (!productosDuenio.empty())
         {
             cout << "Pertenece al producto: " << productosDuenio.front().getNombreProducto()
-                 << " (codigo " << productosDuenio.front().getIdProducto() << ")." << endl;
+                 << " (ID " << productosDuenio.front().getIdProducto() << ")." << endl;
         }
 
         Consola::pausa();
@@ -4484,7 +4573,7 @@ void GestorBaseDatos::ingresoStockManual()
 
     cout << endl;
     cout << "Producto      : " << producto.getNombreProducto() << endl;
-    cout << "Codigo interno: " << producto.getIdProducto() << endl;
+    cout << "ID de producto: " << producto.getIdProducto() << endl;
     cout << "EAN leido     : " << eanLeido << endl;
     cout << "Tipo de EAN   : " << (eanEncontrado.getEanEsAdicional() ? "ADICIONAL" : "PRINCIPAL") << endl;
     cout << "Stock actual  : " << producto.getStockActual() << endl;

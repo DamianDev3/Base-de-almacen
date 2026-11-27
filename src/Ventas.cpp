@@ -274,7 +274,7 @@ void Ventas::mostrarTicket(const Productos& producto, int cantidad)
     Consola::pantallaTitulo("TICKET DE VENTA");
     if (_idVenta > 0)
     {
-        cout << " Venta N° : " << _idVenta << endl;
+        cout << " ID de venta : " << _idVenta << endl;
     }
     cout << " Fecha    : " << getFechaFormateada() << "  Hora: " << getHoraFormateada() << endl;
     cout << " Vendedor : " << _vendedor << endl;

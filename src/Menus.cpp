@@ -16,7 +16,11 @@ using namespace std;
 void Menus::MenuModificaciones()
 {
     ClaseUsuarios usuario = ClaseUsuarios::getUsuarioLogeado();
-    if (usuario.getRolUsuario() != "ADMINISTRADOR")
+    const std::string rol = usuario.getRolUsuario();
+    const bool esAdmin = (rol == "ADMINISTRADOR");
+    const bool esLogistica = (rol == "LOGISTICA");
+
+    if (!esAdmin && !esLogistica)
     {
         return;
     }
@@ -25,13 +29,22 @@ void Menus::MenuModificaciones()
 
     while (true)
     {
-        int opcion = Selector::elegirOpcion(
-            "Modificaciones",
-            {
-                {1, "Modificar categorias"},
-                {2, "Modificar subcategorias"},
-                {0, "Volver"}
-            });
+        std::vector<std::pair<int, std::string>> opciones;
+
+        if (esAdmin)
+        {
+            opciones.push_back({1, "Modificar categorias"});
+            opciones.push_back({2, "Modificar subcategorias"});
+        }
+
+        if (esAdmin || esLogistica)
+        {
+            opciones.push_back({3, "Modificar stock"});
+        }
+
+        opciones.push_back({0, "Volver"});
+
+        int opcion = Selector::elegirOpcion("Modificaciones", opciones);
 
         if (opcion == Selector::CANCELADO || opcion == 0)
         {
@@ -46,14 +59,22 @@ void Menus::MenuModificaciones()
         {
             bd.SubcategoriasMod();
         }
+        else if (opcion == 3)
+        {
+            bd.correccionStockGeneral();
+        }
     }
 }
 
 void Menus::MenuHistorial()
 {
     ClaseUsuarios usuario = ClaseUsuarios::getUsuarioLogeado();
-    if (usuario.getRolUsuario() != "ADMINISTRADOR" &&
-        usuario.getRolUsuario() != "VENDEDOR")
+    const std::string rol = usuario.getRolUsuario();
+    const bool esAdmin = (rol == "ADMINISTRADOR");
+    const bool esVendedor = (rol == "VENDEDOR");
+    const bool esLogistica = (rol == "LOGISTICA");
+
+    if (!esAdmin && !esVendedor && !esLogistica)
     {
         return;
     }
@@ -62,15 +83,29 @@ void Menus::MenuHistorial()
 
     while (true)
     {
-        int opcion = Selector::elegirOpcion(
-            "Historial",
-            {
-                {1, "Ver historial de ventas"},
-                {2, "Ver ultima venta"},
-                {3, "Ver ultimo detalle"},
-                {4, "Ver ultimo pago"},
-                {0, "Volver"}
-            });
+        std::vector<std::pair<int, std::string>> opciones;
+
+        if (esAdmin || esVendedor)
+        {
+            opciones.push_back({1, "Ver historial de ventas"});
+            opciones.push_back({2, "Ver ultima venta"});
+            opciones.push_back({3, "Ver ultimo detalle"});
+            opciones.push_back({4, "Ver ultimo pago"});
+        }
+
+        if (esAdmin)
+        {
+            opciones.push_back({5, "Historial de compras"});
+        }
+
+        if (esAdmin || esLogistica)
+        {
+            opciones.push_back({6, "Movimientos de stock"});
+        }
+
+        opciones.push_back({0, "Volver"});
+
+        int opcion = Selector::elegirOpcion("Historial", opciones);
 
         if (opcion == Selector::CANCELADO || opcion == 0)
         {
@@ -92,6 +127,14 @@ void Menus::MenuHistorial()
         else if (opcion == 4)
         {
             bd.mostrarUltimoPago();
+        }
+        else if (opcion == 5)
+        {
+            bd.compraHoyHistorial();
+        }
+        else if (opcion == 6)
+        {
+            bd.MovimientosStock();
         }
     }
 }
@@ -143,20 +186,18 @@ void Menus::Menugeneral()
             opcionesDelMenu.push_back({5, "Vender con carrito"});
         }
 
-        if (esAdmin)
+        if (esAdmin || esLogistica)
         {
             opcionesDelMenu.push_back({6, "Modificaciones"});
         }
 
-        if (esAdmin || esVendedor)
+        if (esAdmin || esVendedor || esLogistica)
         {
             opcionesDelMenu.push_back({7, "Historial"});
         }
 
         if (esAdmin || esLogistica)
         {
-            opcionesDelMenu.push_back({8, "Modificar stock"});
-            opcionesDelMenu.push_back({9, "Movimientos de stock"});
             opcionesDelMenu.push_back({10, "Ingreso de stock por EAN"});
         }
 
@@ -171,7 +212,6 @@ void Menus::Menugeneral()
             opcionesDelMenu.push_back({11, etiquetaAlta});
 
             opcionesDelMenu.push_back({12, "Agregar EAN a producto existente"});
-            opcionesDelMenu.push_back({13, "Historial de compras"});
             opcionesDelMenu.push_back({14, "Consultar Comparador"});
             opcionesDelMenu.push_back({15, "Eliminar producto"});
 
@@ -214,12 +254,6 @@ void Menus::Menugeneral()
         case 7:
             MenuHistorial();
             break;
-        case 8:
-            bd.correccionStockGeneral();
-            break;
-        case 9:
-            bd.MovimientosStock();
-            break;
         case 10:
             bd.ingresoStockManual();
             break;
@@ -231,10 +265,6 @@ void Menus::Menugeneral()
 
         case 12:
             bd.AgregarEanAProductoDesdeMenu();
-            break;
-
-        case 13:
-            bd.compraHoyHistorial();
             break;
 
         case 14:

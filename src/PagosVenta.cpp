@@ -81,8 +81,8 @@ void PagosVenta::generarPagodeVenta(Ventas & ventaGenerada)
 
 void PagosVenta::pagoVTAgenerado()
 {
-    cout << " Pago N°  : " << _idPago << endl;
-    cout << " Venta N° : " << _idVentaGenerada << endl;
+    cout << " ID de pago : " << _idPago << endl;
+    cout << " ID de venta : " << _idVentaGenerada << endl;
     cout << " ---------------------------------------------------------" << endl;
     cout << " Medio de pago : " << _medioPago << endl;
     cout << " Importe       : $" << dinero(_subtotalVTA) << endl;

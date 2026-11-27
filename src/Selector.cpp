@@ -317,13 +317,14 @@ int elegirOpcion(const string& titulo, const vector<pair<int, string>>& opciones
 
     prepararColores();
     int seleccion = 0;
+    string idEscrito;
     int totalOpciones = (int)opciones.size();
     if (totalOpciones == 0)
     {
         return devolverSeleccion(CANCELADO);
     }
 
-    int filaInicio = dibujarTitulo(titulo, "Usa las flechas arriba/abajo y Enter (o apreta el numero directo)");
+    int filaInicio = dibujarTitulo(titulo, "Flechas: mover | Escribi numero | Enter: elegir");
     int ancho = Consola::ancho();
     int alto = Consola::alto();
     int filasDisponibles = alto - filaInicio - 2;
@@ -391,19 +392,51 @@ int elegirOpcion(const string& titulo, const vector<pair<int, string>>& opciones
             }
         }
 
+        Consola::textoEn(1, alto - 2, string(ancho - 1, ' '));
+        if (!idEscrito.empty())
+        {
+            Consola::textoCentrado(alto - 2, "ID: " + idEscrito + "_");
+        }
+
         int tecla = leerTecla();
 
         if (tecla == TECLA_ARRIBA)
         {
+            idEscrito.clear();
             seleccion = (seleccion + (int)opciones.size() - 1) % (int)opciones.size();
         }
         else if (tecla == TECLA_ABAJO)
         {
+            idEscrito.clear();
             seleccion = (seleccion + 1) % (int)opciones.size();
         }
         else if (tecla == TECLA_ENTER)
         {
-            return devolverSeleccion(opciones[seleccion].first);
+            if (idEscrito.empty())
+            {
+                return devolverSeleccion(opciones[seleccion].first);
+            }
+
+            int id = 0;
+            if (lineaANumero(idEscrito, id))
+            {
+                for (size_t i = 0; i < opciones.size(); i++)
+                {
+                    if (opciones[i].first == id)
+                    {
+                        return devolverSeleccion(id);
+                    }
+                }
+            }
+
+            idEscrito.clear();
+        }
+        else if (tecla == 8 || tecla == 127)
+        {
+            if (!idEscrito.empty())
+            {
+                idEscrito.erase(idEscrito.size() - 1);
+            }
         }
         else if (tecla == TECLA_ESCAPE || tecla == TECLA_FIN)
         {
@@ -415,11 +448,31 @@ int elegirOpcion(const string& titulo, const vector<pair<int, string>>& opciones
 
             if (digito >= 0)
             {
+                idEscrito += (char)('0' + digito);
+
+                bool existeExacta = false;
+                bool hayMasLargo = false;
+
                 for (size_t i = 0; i < opciones.size(); i++)
                 {
-                    if (opciones[i].first == digito)
+                    string id = to_string(opciones[i].first);
+                    if (id == idEscrito)
                     {
-                        return devolverSeleccion(digito);
+                        existeExacta = true;
+                    }
+                    if (id.size() > idEscrito.size() &&
+                        id.rfind(idEscrito, 0) == 0)
+                    {
+                        hayMasLargo = true;
+                    }
+                }
+
+                if (existeExacta && !hayMasLargo)
+                {
+                    int id = 0;
+                    if (lineaANumero(idEscrito, id))
+                    {
+                        return devolverSeleccion(id);
                     }
                 }
             }

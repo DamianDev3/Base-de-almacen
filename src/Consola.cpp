@@ -664,17 +664,24 @@ namespace Consola
 
     void pausa()
     {
-        prepararEntrada();
-
         DWORD modoEntrada = 0;
         if (GetConsoleMode(GetStdHandle(STD_INPUT_HANDLE), &modoEntrada))
         {
-            std::cout << "Presione una tecla para continuar . . ." << std::endl;
+            int anchoPantalla = ancho();
+            int fila = alto();
+
+            /// Se limpia y escribe en la ultima fila con posicionamiento
+            /// absoluto para que el aviso no se mezcle con el texto del menu.
+            textoEn(1, fila, std::string(anchoPantalla - 1, ' '));
+            textoCentrado(
+                fila,
+                recortar("Presione una tecla para continuar . . .", anchoPantalla - 4));
             std::cout.flush();
             _getch();
         }
         else
         {
+            prepararEntrada();
             std::cout << "Presione Enter para continuar . . ." << std::endl;
             std::string linea;
             std::getline(std::cin, linea);
@@ -840,14 +847,23 @@ namespace Consola
     void pantallaTitulo(const std::string& titulo, const std::string& subtitulo)
     {
         limpiarPantalla();
-        escribirLinea('=');
-        escribirCentrado(titulo);
+
+        int anchoPantalla = ancho();
+
+        /// Se dibuja con posicionamiento absoluto para que el buffer que
+        /// centra la salida no vuelva a centrar el titulo (doble centrado).
+        linea(1, '=');
+        textoCentrado(2, recortar(titulo, anchoPantalla - 4));
+
+        int fila = 3;
         if (!subtitulo.empty())
         {
-            escribirCentrado(subtitulo);
+            textoCentrado(3, recortar(subtitulo, anchoPantalla - 4));
+            fila = 4;
         }
-        escribirLinea('=');
-        std::cout << std::endl;
+
+        linea(fila, '=');
+        textoEn(1, fila + 2, "");
     }
 
     std::string fechaHora()
