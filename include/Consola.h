@@ -11,6 +11,9 @@ namespace Consola
     void limpiarPantalla();
     void pausa();
     void prepararEntrada();
+    void establecerFilaEntrada(int fila);
+    bool cambioDeTamano();
+    void reiniciarDeteccionTamano();
     void mostrarCursor();
     int ancho();
     int alto();

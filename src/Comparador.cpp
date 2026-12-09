@@ -18,7 +18,7 @@ Comparador::Comparador()
     _ahorroMaximo = 0.0;
 }
 
-Comparador::Comparador(std::string codigoEanSepa, std::string producto, std::string marca, double makroBenavidez, double yaguarMaschwitz, double maxiconsumoPacheco, double vitalElTalar, double mejorPrecio, std::string mayoristaMasBarato, int cantPrecios, double diferenciaMaxMin, double ahorroMaximo)
+Comparador::Comparador(string codigoEanSepa, string producto, string marca, double makroBenavidez, double yaguarMaschwitz, double maxiconsumoPacheco, double vitalElTalar, double mejorPrecio, string mayoristaMasBarato, int cantPrecios, double diferenciaMaxMin, double ahorroMaximo)
 {
     _codigoEanSepa = codigoEanSepa;
     _producto = producto;
@@ -34,17 +34,17 @@ Comparador::Comparador(std::string codigoEanSepa, std::string producto, std::str
     _ahorroMaximo = ahorroMaximo;
 }
 
-void Comparador::setCodigoEanSepa(std::string codigoEanSepa)
+void Comparador::setCodigoEanSepa(string codigoEanSepa)
 {
     _codigoEanSepa = codigoEanSepa;
 }
 
-void Comparador::setProducto(std::string producto)
+void Comparador::setProducto(string producto)
 {
     _producto = producto;
 }
 
-void Comparador::setMarca(std::string marca)
+void Comparador::setMarca(string marca)
 {
     _marca = marca;
 }
@@ -74,7 +74,7 @@ void Comparador::setMejorPrecio(double mejorPrecio)
     _mejorPrecio = mejorPrecio;
 }
 
-void Comparador::setMayoristaMasBarato(std::string mayoristaMasBarato)
+void Comparador::setMayoristaMasBarato(string mayoristaMasBarato)
 {
     _mayoristaMasBarato = mayoristaMasBarato;
 }
@@ -94,17 +94,17 @@ void Comparador::setAhorroMaximo(double ahorroMaximo)
     _ahorroMaximo = ahorroMaximo;
 }
 
-std::string Comparador::getCodigoEanSepa() const
+string Comparador::getCodigoEanSepa() const
 {
     return _codigoEanSepa;
 }
 
-std::string Comparador::getProducto() const
+string Comparador::getProducto() const
 {
     return _producto;
 }
 
-std::string Comparador::getMarca() const
+string Comparador::getMarca() const
 {
     return _marca;
 }
@@ -134,7 +134,7 @@ double Comparador::getMejorPrecio() const
     return _mejorPrecio;
 }
 
-std::string Comparador::getMayoristaMasBarato() const
+string Comparador::getMayoristaMasBarato() const
 {
     return _mayoristaMasBarato;
 }

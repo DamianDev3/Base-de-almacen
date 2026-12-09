@@ -22,7 +22,7 @@ CorreccionStock::CorreccionStock()
 
 }
 
-CorreccionStock::CorreccionStock(int idDeCorreccion, std::string fechayHora, int codigoInterno, std::string eanProductoCorreccion, std::string productoCorregido, int stockActual, std::string motivoCorreccion, int cantidadCorregida, std::string direccion, int stockResultante, std::string usuarioCorreccion, int idMovimiento)
+CorreccionStock::CorreccionStock(int idDeCorreccion, string fechayHora, int codigoInterno, string eanProductoCorreccion, string productoCorregido, int stockActual, string motivoCorreccion, int cantidadCorregida, string direccion, int stockResultante, string usuarioCorreccion, int idMovimiento)
 {
     _idDeCorreccion = idDeCorreccion;
     _fechayHora = fechayHora;
@@ -43,7 +43,7 @@ void CorreccionStock::setIdCorreccion(int idCorreccion)
     _idDeCorreccion = idCorreccion;
 }
 
-void CorreccionStock::setFehcayHora(std::string fechayHora)
+void CorreccionStock::setFehcayHora(string fechayHora)
 {
     _fechayHora = fechayHora;
 }
@@ -53,12 +53,12 @@ void CorreccionStock::setCodigoInterno(int codigoInterno)
     _codigoInterno = codigoInterno;
 }
 
-void CorreccionStock::setProductoEan(std::string productoEan)
+void CorreccionStock::setProductoEan(string productoEan)
 {
     _eanProductoCorreccion = productoEan;
 }
 
-void CorreccionStock::setProductoCorregido(std::string productoCorregido)
+void CorreccionStock::setProductoCorregido(string productoCorregido)
 {
     _productoCorregido = productoCorregido;
 }
@@ -68,7 +68,7 @@ void CorreccionStock::setStockActual(int stockActual)
     _stockActual = stockActual;
 }
 
-void CorreccionStock::setListaDeSistemas(std::string motivoCorreccion)
+void CorreccionStock::setListaDeSistemas(string motivoCorreccion)
 {
     _motivoCorreccion = motivoCorreccion;
 }
@@ -78,7 +78,7 @@ void CorreccionStock::setCantidadCorregida(int cantidadCorregida)
     _cantidadCorregida = cantidadCorregida;
 }
 
-void CorreccionStock::setDireccion(std::string direccion)
+void CorreccionStock::setDireccion(string direccion)
 {
     _direccion = direccion;
 }
@@ -88,7 +88,7 @@ void CorreccionStock::setStockResultante(int stockResultante)
     _stockResultante = stockResultante;
 }
 
-void CorreccionStock::setUsuarioCorreccion(std::string usuarioCorreccion)
+void CorreccionStock::setUsuarioCorreccion(string usuarioCorreccion)
 {
     _usuarioCorreccion = usuarioCorreccion;
 }
@@ -103,7 +103,7 @@ int CorreccionStock::getIdCorreccion() const
     return _idDeCorreccion;
 }
 
-std::string CorreccionStock::getFechayHoracorreccion() const
+string CorreccionStock::getFechayHoracorreccion() const
 {
     return _fechayHora;
 }
@@ -113,12 +113,12 @@ int CorreccionStock::getCodigoInterno() const
     return _codigoInterno;
 }
 
-std::string CorreccionStock::getProductoEan() const
+string CorreccionStock::getProductoEan() const
 {
     return _eanProductoCorreccion;
 }
 
-std::string CorreccionStock::getProductoCorregido() const
+string CorreccionStock::getProductoCorregido() const
 {
     return _productoCorregido;
 }
@@ -128,7 +128,7 @@ int CorreccionStock::getStockactual() const
     return _stockActual;
 }
 
-std::string CorreccionStock::getListaSistema() const
+string CorreccionStock::getListaSistema() const
 {
     return _motivoCorreccion;
 }
@@ -138,7 +138,7 @@ int CorreccionStock::getCatnidadcorregida() const
     return _cantidadCorregida;
 }
 
-std::string CorreccionStock::getDireccion() const
+string CorreccionStock::getDireccion() const
 {
     return _direccion;
 }
@@ -148,7 +148,7 @@ int CorreccionStock::getStockResultante() const
     return _stockResultante;
 }
 
-std::string CorreccionStock::getUsuarioCorreccion() const
+string CorreccionStock::getUsuarioCorreccion() const
 {
     return _usuarioCorreccion;
 }

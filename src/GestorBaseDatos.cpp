@@ -1,3 +1,8 @@
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+
 #include "../include/GestorBaseDatos.h"
 #include "../include/Productos.h"
 #include "../include/EanProductos.h"
@@ -26,6 +31,7 @@
 #include <stdexcept>
 #include <utility>
 #include <vector>
+#include <cstring> 
 #include "../lib/sqlite_orm/sqlite_orm.h"
 
 using namespace std;
@@ -87,7 +93,7 @@ namespace
     string fechaHoraActual()
     {
         time_t ahora = std::time(nullptr);
-        std::tm* fechaLocal = std::localtime(&ahora);
+        tm* fechaLocal = std::localtime(&ahora);
         if (fechaLocal == nullptr)
         {
             return "";
@@ -174,9 +180,69 @@ namespace
         string observacion;
     };
 
+    bool existeArchivo(const string& ruta)
+    {
+        DWORD atributos = GetFileAttributesA(ruta.c_str());
+        return atributos != INVALID_FILE_ATTRIBUTES &&
+               (atributos & FILE_ATTRIBUTE_DIRECTORY) == 0;
+    }
+
+    string directorioEjecutable()
+    {
+        char ruta[MAX_PATH] = {0};
+        DWORD largo = GetModuleFileNameA(nullptr, ruta, MAX_PATH);
+
+        if (largo == 0 || largo >= MAX_PATH)
+        {
+            return "";
+        }
+
+        string completa(ruta, largo);
+        size_t posicion = completa.find_last_of("\\/");
+        if (posicion == string::npos)
+        {
+            return "";
+        }
+
+        return completa.substr(0, posicion);
+    }
+
+    string rutaBaseDatos()
+    {
+        const string relativa = "db/Almacen.db";
+
+        // Primero respeta la carpeta desde donde se ejecuta.
+        if (existeArchivo(relativa))
+        {
+            return relativa;
+        }
+
+        // Si no esta ahi, busca junto al ejecutable y en sus carpetas padre.
+        const string directorio = directorioEjecutable();
+        if (!directorio.empty())
+        {
+            const string candidatos[] = {
+                directorio + "\\db\\Almacen.db",
+                directorio + "\\..\\db\\Almacen.db",
+                directorio + "\\..\\..\\db\\Almacen.db"
+            };
+
+            for (const auto& candidato : candidatos)
+            {
+                if (existeArchivo(candidato))
+                {
+                    return candidato;
+                }
+            }
+        }
+
+        return relativa;
+    }
+
     auto crearStorageAlmacen()
     {
-        return make_storage("db/Almacen.db",
+        static const string ruta = rutaBaseDatos();
+        return make_storage(ruta,
             make_table("Productos",
                 make_column("id_producto", &Productos::getIdProducto, &Productos::setIdProducto, primary_key()),
                 make_column("nombreProductos", &Productos::getNombreProducto, &Productos::setNombreProducto),
@@ -351,7 +417,7 @@ void GestorBaseDatos::AlmacenInventario()
     auto storage = crearStorageAlmacen();
     const bool verPrecios = usuarioPuedeVerPrecios();
 
-    std::map<int, std::string> eanPrincipalPorProducto;
+    map<int, string> eanPrincipalPorProducto;
     auto eanesPrincipales = storage.get_all<EanProductos>(
         where(c(&EanProductos::getEanEsPrincipal) == true));
     for (auto& ean : eanesPrincipales)
@@ -360,17 +426,17 @@ void GestorBaseDatos::AlmacenInventario()
     }
 
     auto categorias = storage.get_all<CategoriaORM>(order_by(&CategoriaORM::id));
-    std::map<int, std::string> nombreCategoria;
+    map<int, string> nombreCategoria;
     for (auto& cat : categorias)
     {
         nombreCategoria[cat.id] = cat.nombre;
     }
 
     auto subcategorias = storage.get_all<SubcategoriaORM>(order_by(&SubcategoriaORM::id));
-    std::map<int, std::pair<std::string, int>> datosSubcategoria;
+    map<int, pair<string, int>> datosSubcategoria;
     for (auto& sub : subcategorias)
     {
-        datosSubcategoria[sub.id] = std::make_pair(sub.nombre, sub.idCategoria);
+        datosSubcategoria[sub.id] = make_pair(sub.nombre, sub.idCategoria);
     }
 
     struct FilaInventario
@@ -378,13 +444,13 @@ void GestorBaseDatos::AlmacenInventario()
         Productos producto;
         int idCategoria;
         int idSubcategoria;
-        std::string categoria;
-        std::string subcategoria;
-        std::string eanPrincipal;
+        string categoria;
+        string subcategoria;
+        string eanPrincipal;
     };
 
     auto productos = storage.get_all<Productos>(order_by(&Productos::getNombreProducto));
-    std::vector<FilaInventario> inventario;
+    vector<FilaInventario> inventario;
 
     for (auto& producto : productos)
     {
@@ -438,7 +504,7 @@ void GestorBaseDatos::AlmacenInventario()
             return productoRequiereRevisionStock(fila.producto);
         });
 
-    auto textoCampo = [](const std::string& valor, const std::string& porDefecto)
+    auto textoCampo = [](const string& valor, const string& porDefecto)
     {
         return valor.empty() ? porDefecto : valor;
     };
@@ -450,7 +516,7 @@ void GestorBaseDatos::AlmacenInventario()
         int minimo;
     };
 
-    const std::vector<ColumnaTabla> columnas = {
+    const vector<ColumnaTabla> columnas = {
         {"CODIGO / ID", 12, 11},
         {"EAN", 14, 8},
         {"CATEGORIA", 18, 6},
@@ -472,44 +538,11 @@ void GestorBaseDatos::AlmacenInventario()
 
     const int espaciosCodigoEan = 3;
 
-    std::vector<int> anchos;
-    int anchoTabla = 0;
-    for (const auto& columna : columnas)
-    {
-        anchos.push_back(columna.deseado);
-        anchoTabla += columna.deseado;
-    }
-    anchoTabla += static_cast<int>(columnas.size()) - 1;
-    if (columnas.size() > 1)
-    {
-        anchoTabla += espaciosCodigoEan - 1;
-    }
+    vector<int> anchos;
 
-    const int anchoDisponible = std::max(40, Consola::ancho() - 2);
-    while (anchoTabla > anchoDisponible)
+    auto ajustarColumna = [](const string& valor, int ancho)
     {
-        int indice = -1;
-        int mayorMargen = 0;
-        for (size_t i = 0; i < anchos.size(); i++)
-        {
-            int margen = anchos[i] - columnas[i].minimo;
-            if (margen > mayorMargen)
-            {
-                mayorMargen = margen;
-                indice = static_cast<int>(i);
-            }
-        }
-        if (indice < 0)
-        {
-            break;
-        }
-        anchos[indice]--;
-        anchoTabla--;
-    }
-
-    auto ajustarColumna = [](const std::string& valor, int ancho)
-    {
-        std::string texto = Consola::recortar(valor, ancho);
+        string texto = Consola::recortar(valor, ancho);
         int visible = Consola::largoVisible(texto);
         if (visible < ancho)
         {
@@ -518,9 +551,9 @@ void GestorBaseDatos::AlmacenInventario()
         return texto;
     };
 
-    auto construirFila = [&](const std::vector<std::string>& valores)
+    auto construirFila = [&](const vector<string>& valores)
     {
-        std::string fila;
+        string fila;
         for (size_t i = 0; i < anchos.size(); i++)
         {
             if (i > 0)
@@ -539,20 +572,16 @@ void GestorBaseDatos::AlmacenInventario()
         return fila;
     };
 
-    const std::string separador(anchoTabla, '-');
-    std::vector<std::string> titulos;
-    for (const auto& columna : columnas)
-    {
-        titulos.push_back(columna.titulo);
-    }
-    const std::string lineaTitulos = construirFila(titulos);
+    string separador;
+    string lineaTitulos;
+    int filasPorPagina = 1;
 
-    std::string filtroTexto;
+    string filtroTexto;
     int filtroCategoria = 0;
     int filtroSubcategoria = 0;
     int paginaActual = 0;
 
-    auto minusculas = [](std::string texto)
+    auto minusculas = [](string texto)
     {
         for (char& caracter : texto)
         {
@@ -563,8 +592,8 @@ void GestorBaseDatos::AlmacenInventario()
 
     auto aplicarFiltro = [&]()
     {
-        std::vector<const FilaInventario*> visibles;
-        std::string buscado = minusculas(filtroTexto);
+        vector<const FilaInventario*> visibles;
+        string buscado = minusculas(filtroTexto);
 
         for (const auto& fila : inventario)
         {
@@ -578,12 +607,12 @@ void GestorBaseDatos::AlmacenInventario()
             }
             if (!buscado.empty())
             {
-                std::string datos = std::to_string(fila.producto.getIdProducto()) + " " +
+                string datos = to_string(fila.producto.getIdProducto()) + " " +
                                     fila.eanPrincipal + " " +
                                     fila.producto.getNombreProducto() + " " +
                                     fila.producto.getMarcaProducto() + " " +
                                     fila.categoria + " " + fila.subcategoria;
-                if (minusculas(datos).find(buscado) == std::string::npos)
+                if (minusculas(datos).find(buscado) == string::npos)
                 {
                     continue;
                 }
@@ -604,16 +633,64 @@ void GestorBaseDatos::AlmacenInventario()
         notasInventario++;
     }
 
-    /// Se reservan las filas del titulo, encabezado, separadores, notas y pie.
-    /// El -11 deja una fila libre para que el ultimo salto de linea no haga
-    /// scrollear la pantalla al cambiar de pagina.
-    const int filasPorPagina = std::max(
-        1,
-        Consola::alto() - 11 - notasInventario);
+    auto recalcularTabla = [&]()
+    {
+        anchos.clear();
+        int anchoTabla = 0;
+
+        for (const auto& columna : columnas)
+        {
+            anchos.push_back(columna.deseado);
+            anchoTabla += columna.deseado;
+        }
+
+        anchoTabla += static_cast<int>(columnas.size()) - 1;
+        if (columnas.size() > 1)
+        {
+            anchoTabla += espaciosCodigoEan - 1;
+        }
+
+        const int anchoDisponible = std::max(40, Consola::ancho() - 2);
+        while (anchoTabla > anchoDisponible)
+        {
+            int indice = -1;
+            int mayorMargen = 0;
+            for (size_t i = 0; i < anchos.size(); i++)
+            {
+                int margen = anchos[i] - columnas[i].minimo;
+                if (margen > mayorMargen)
+                {
+                    mayorMargen = margen;
+                    indice = static_cast<int>(i);
+                }
+            }
+            if (indice < 0)
+            {
+                break;
+            }
+            anchos[indice]--;
+            anchoTabla--;
+        }
+
+        separador.assign(anchoTabla, '-');
+
+        vector<string> titulos;
+        for (const auto& columna : columnas)
+        {
+            titulos.push_back(columna.titulo);
+        }
+        lineaTitulos = construirFila(titulos);
+
+        filasPorPagina = std::max(
+            1,
+            Consola::alto() - 11 - notasInventario);
+    };
+
+    recalcularTabla();
 
     while (true)
     {
-        std::vector<const FilaInventario*> visibles = aplicarFiltro();
+        vector<const FilaInventario*> visibles = aplicarFiltro();
         int totalRegistros = static_cast<int>(visibles.size());
         int totalPaginas = std::max(1, (totalRegistros + filasPorPagina - 1) / filasPorPagina);
 
@@ -626,7 +703,7 @@ void GestorBaseDatos::AlmacenInventario()
             paginaActual = 0;
         }
 
-        std::vector<std::string> partesFiltro;
+        vector<string> partesFiltro;
         if (!filtroTexto.empty())
         {
             partesFiltro.push_back("Texto: " + filtroTexto);
@@ -648,7 +725,7 @@ void GestorBaseDatos::AlmacenInventario()
             }
         }
 
-        std::string filtroInfo = "Sin filtro";
+        string filtroInfo = "Sin filtro";
         if (!partesFiltro.empty())
         {
             filtroInfo.clear();
@@ -685,13 +762,13 @@ void GestorBaseDatos::AlmacenInventario()
                 const Productos& producto = fila.producto;
                 int unidadesPack = producto.getUnidades() > 0 ? producto.getUnidades() : 1;
 
-                std::string nombreProducto = producto.getNombreProducto();
+                string nombreProducto = producto.getNombreProducto();
                 if (productoRequiereRevisionStock(producto))
                 {
                     nombreProducto = "! " + nombreProducto;
                 }
 
-                std::vector<std::string> valores = {
+                vector<string> valores = {
                     to_string(producto.getIdProducto()),
                     fila.eanPrincipal.empty() ? "-" : fila.eanPrincipal,
                     fila.categoria,
@@ -724,10 +801,16 @@ void GestorBaseDatos::AlmacenInventario()
             cout << " ! = producto con stock para revisar." << endl;
         }
         cout << Consola::recortar(
-            "[N/P] Pagina | [B] Buscar | [F] Filtrar | [L] Limpiar | [0] Salir",
-            Consola::ancho() - 4) << std::flush;
+            "[N/P] Pagina | [B] Buscar | [F] Filtrar | [L] Limpiar | [T] Menu rapido | [0] Salir",
+            Consola::ancho() - 4) << flush;
 
         int tecla = Selector::leerTecla();
+
+        if (tecla == Selector::TECLA_REDIMENSION)
+        {
+            recalcularTabla();
+            continue;
+        }
 
         if (tecla == 'n' || tecla == 'N' || tecla == Selector::TECLA_DERECHA || tecla == Selector::TECLA_ABAJO)
         {
@@ -745,7 +828,7 @@ void GestorBaseDatos::AlmacenInventario()
         }
         else if (tecla == 'b' || tecla == 'B' || tecla == '/')
         {
-            std::string busqueda;
+            string busqueda;
             if (!Entrada::leerTextoLibre("Buscar (Enter = todos): ", busqueda, false, ""))
             {
                 break;
@@ -755,11 +838,11 @@ void GestorBaseDatos::AlmacenInventario()
         }
         else if (tecla == 'f' || tecla == 'F')
         {
-            std::vector<std::pair<int, std::string>> opcionesCategorias;
-            opcionesCategorias.push_back(std::make_pair(0, "Todas las categorias"));
+            vector<pair<int, string>> opcionesCategorias;
+            opcionesCategorias.push_back(make_pair(0, "Todas las categorias"));
             for (const auto& categoria : categorias)
             {
-                opcionesCategorias.push_back(std::make_pair(categoria.id, categoria.nombre));
+                opcionesCategorias.push_back(make_pair(categoria.id, categoria.nombre));
             }
 
             int categoriaElegida = Selector::elegirOpcion("Filtrar por categoria", opcionesCategorias);
@@ -773,13 +856,13 @@ void GestorBaseDatos::AlmacenInventario()
 
             if (nuevaCategoria != 0)
             {
-                std::vector<std::pair<int, std::string>> opcionesSubcategorias;
-                opcionesSubcategorias.push_back(std::make_pair(0, "Todas las subcategorias"));
+                vector<pair<int, string>> opcionesSubcategorias;
+                opcionesSubcategorias.push_back(make_pair(0, "Todas las subcategorias"));
                 for (const auto& subcategoria : subcategorias)
                 {
                     if (subcategoria.idCategoria == nuevaCategoria)
                     {
-                        opcionesSubcategorias.push_back(std::make_pair(subcategoria.id, subcategoria.nombre));
+                        opcionesSubcategorias.push_back(make_pair(subcategoria.id, subcategoria.nombre));
                     }
                 }
 
@@ -809,6 +892,88 @@ void GestorBaseDatos::AlmacenInventario()
         }
     }
 }
+void GestorBaseDatos::MostrarAlmacenDashboard()
+{
+    auto storage = crearStorageAlmacen();
+
+    auto productos = storage.get_all<Productos>();
+    auto eanes = storage.get_all<EanProductos>();
+    auto categorias = storage.get_all<CategoriaORM>();
+    auto subcategorias = storage.get_all<SubcategoriaORM>();
+
+    int stockTotal = 0;
+    int bajoMinimo = 0;
+    int negativos = 0;
+
+    for (auto& producto : productos)
+    {
+        stockTotal += producto.getStockActual();
+
+        if (producto.getStockActual() <= producto.getStockMinimo())
+        {
+            bajoMinimo++;
+        }
+        if (producto.getStockActual() < 0)
+        {
+            negativos++;
+        }
+    }
+
+    vector<string> resumen;
+    resumen.push_back("Resumen del almacen");
+    resumen.push_back("Productos: " + to_string(productos.size()));
+    resumen.push_back("EAN registrados: " + to_string(eanes.size()));
+    resumen.push_back("Stock total: " + to_string(stockTotal));
+    resumen.push_back("Bajo minimo: " + to_string(bajoMinimo));
+    resumen.push_back("Stock negativo: " + to_string(negativos));
+    resumen.push_back("Categorias: " + to_string(categorias.size()));
+    resumen.push_back("Subcategorias: " + to_string(subcategorias.size()));
+
+    while (true)
+    {
+        int opcion = Selector::barraLateral(
+            "MOSTRAR ALMACEN",
+            {
+                {1, "Ver inventario"},
+                {2, "Alta de producto"},
+                {3, "Modificar stock"},
+                {4, "Agregar EAN"},
+                {5, "Eliminar producto"},
+                {0, "Volver"}
+            },
+            resumen);
+
+        if (opcion == Selector::CANCELADO || opcion == 0)
+        {
+            return;
+        }
+
+        if (opcion == 1)
+        {
+            AlmacenInventario();
+            continue;
+        }
+
+        string nombre;
+        switch (opcion)
+        {
+            case 2: nombre = "Alta de producto"; break;
+            case 3: nombre = "Modificar stock"; break;
+            case 4: nombre = "Agregar EAN"; break;
+            case 5: nombre = "Eliminar producto"; break;
+            default: nombre = "Opcion desconocida"; break;
+        }
+
+        Selector::pantallaSeccion(
+            "MOSTRAR ALMACEN",
+            "Acceso pendiente: " + nombre);
+
+        cout << "La opcion \"" << nombre << "\" todavia no esta conectada." << endl;
+        cout << "Por ahora solo estamos probando el dashboard." << endl;
+        Consola::pausa();
+    }
+}
+
 bool GestorBaseDatos::buscarPorProducto(const char* eanBuscado)
 {
     auto storage = crearStorageAlmacen();
@@ -818,13 +983,22 @@ bool GestorBaseDatos::buscarPorProducto(const char* eanBuscado)
         where(c(&EanProductos::getEanProductos) == string(eanBuscado)));
     if (eans.empty())
     {
-        cout << endl << "[!] No se encontro un producto con el EAN " << eanBuscado << endl;
+        cout << endl << "[!] El EAN " << eanBuscado << " NO esta registrado en el almacen." << endl;
         Consola::pausa();
         return false;
     }
 
     auto productos = storage.get_all<Productos>(
         where(c(&Productos::getIdProducto) == eans.front().getIdProductoorigen()));
+
+    if (productos.empty())
+    {
+        cout << endl << "[!] El EAN " << eanBuscado << " existe, pero su producto no esta en la base." << endl;
+        Consola::pausa();
+        return false;
+    }
+
+    cout << endl << "[OK] El EAN " << eanBuscado << " SI esta registrado en el almacen." << endl;
 
     for (auto &prod : productos)
     {
@@ -888,7 +1062,7 @@ void GestorBaseDatos::buscarCategoria(int idBuscadocat)
     CategoriaORM categoria = categorias.front();
 
     Consola::pantallaTitulo(
-        "CATEGORIA: " + categoria.nombre + " (ID: " + std::to_string(idBuscadocat) + ")");
+        "CATEGORIA: " + categoria.nombre + " (ID: " + to_string(idBuscadocat) + ")");
 
     auto subcategorias = storage.get_all<SubcategoriaORM>(
         where(c(&SubcategoriaORM::idCategoria) == idBuscadocat),
@@ -914,7 +1088,7 @@ void GestorBaseDatos::buscarCategoria(int idBuscadocat)
 
         for (auto &prod : productos)
         {
-            std::string nombreProducto = prod.getNombreProducto();
+            string nombreProducto = prod.getNombreProducto();
             if (productoRequiereRevisionStock(prod))
             {
                 nombreProducto = "! " + nombreProducto;
@@ -939,7 +1113,7 @@ void GestorBaseDatos::buscarCategoria(int idBuscadocat)
     Consola::pausa();
 }
 
-int GestorBaseDatos::elegirCategoria(const std::string& titulo)
+int GestorBaseDatos::elegirCategoria(const string& titulo)
 {
     auto storage = crearStorageAlmacen();
 
@@ -951,10 +1125,10 @@ int GestorBaseDatos::elegirCategoria(const std::string& titulo)
         return Selector::CANCELADO;
     }
 
-    std::vector<std::pair<int, std::string>> lista;
+    vector<pair<int, string>> lista;
     for (auto &cat : categorias)
     {
-        lista.push_back(std::make_pair(cat.id, cat.nombre));
+        lista.push_back(make_pair(cat.id, cat.nombre));
     }
 
     return Selector::elegirDeLista(titulo, lista);
@@ -975,20 +1149,20 @@ int GestorBaseDatos::elegirSubcategoria(int idCategoria)
         return Selector::CANCELADO;
     }
 
-    std::vector<std::pair<int, std::string>> lista;
+    vector<pair<int, string>> lista;
     for (auto &sub : subcategorias)
     {
-        lista.push_back(std::make_pair(sub.id, sub.nombre));
+        lista.push_back(make_pair(sub.id, sub.nombre));
     }
 
     return Selector::elegirDeLista("Alta de producto - Elegir subcategoria", lista);
 }
 
-std::string GestorBaseDatos::elegirUnidad()
+string GestorBaseDatos::elegirUnidad()
 {
     auto storage = crearStorageAlmacen();
 
-    std::vector<std::string> unidades;
+    vector<string> unidades;
     auto listaSistema = storage.get_all<ListasDeSistema>();
     if (!listaSistema.empty())
     {
@@ -1000,10 +1174,10 @@ std::string GestorBaseDatos::elegirUnidad()
         unidades = {"UNIDAD", "G", "KG", "ML", "L"};
     }
 
-    std::vector<std::pair<int, std::string>> opciones;
+    vector<pair<int, string>> opciones;
     for (size_t i = 0; i < unidades.size(); i++)
     {
-        opciones.push_back(std::make_pair(static_cast<int>(i) + 1, unidades[i]));
+        opciones.push_back(make_pair(static_cast<int>(i) + 1, unidades[i]));
     }
 
     int elegida = Selector::elegirOpcion("Alta de producto - Unidad", opciones);
@@ -1017,62 +1191,99 @@ std::string GestorBaseDatos::elegirUnidad()
 
 ClaseUsuarios GestorBaseDatos::validarUsuario()
 {
-    string nombreUser, contraseniaUser, apellidoUser;
-    bool encontrado = false;
-
-    do
+    struct BloqueoMenuRapido
     {
+        BloqueoMenuRapido() { Selector::establecerMenuRapido(false); }
+        ~BloqueoMenuRapido() { Selector::establecerMenuRapido(true); }
+    } bloqueoMenuRapido;
+
+    auto traaerUsuario = crearStorageAlmacen();
+    auto UsuariosBd = traaerUsuario.get_all<ClaseUsuarios>(order_by(&ClaseUsuarios::getIdUsuario));
+    if (UsuariosBd.empty())
+    {
+        cout << "NO HAY USUARIOS CARGADOS!!" << endl;
+        Consola::pausa();
+        return ClaseUsuarios();
+    }
+
+    // 1. Llenamos el vector para el Selector (reemplaza tu for con cout)
+    vector<pair<int, string>> opcionesUsuarios;
+    for (auto &users : UsuariosBd)
+    {
+        string etiqueta = users.getNombreUsuario() + " " + users.getApellidoUsuario()
+                        + " (" + users.getRolUsuario() + ")";
+        opcionesUsuarios.push_back({users.getIdUsuario(), etiqueta});
+    }
+    opcionesUsuarios.push_back({0, "Cancelar / Salir"});
+
+    // 2. Reemplaza todo tu do-while anterior
+    while (true)
+    {
+        int idElegido = Selector::elegirOpcion("INICIO DE SESION - SELECCIONE USUARIO", opcionesUsuarios);
+
+        if (idElegido == Selector::CANCELADO || idElegido == 0)
+        {
+            cout << "Inicio de sesion cancelado." << endl;
+            Consola::pausa();
+            return ClaseUsuarios();
+        }
+
+        // Buscamos el usuario elegido en la lista que ya trajimos de SQLite
+        ClaseUsuarios usuarioSeleccionado;
+        for (auto &users : UsuariosBd)
+        {
+            if (users.getIdUsuario() == idElegido)
+            {
+                usuarioSeleccionado = users;
+                break;
+            }
+        }
+
+        // Pedimos solo la contraseña para ese usuario
         Consola::pantallaTitulo(
             "INICIO DE SESION",
-            "Ingrese sus credenciales. Para cancelar oprima 0.");
+            "Usuario: " + usuarioSeleccionado.getNombreUsuario() + " " + usuarioSeleccionado.getApellidoUsuario() + " | 0 para volver");
 
-        if (!Entrada::leerNombrePersona("Nombre (0 para cancelar): ", nombreUser, true))
+        string contraseniaUser;
+        bool volverALista = false;
+
+        while (true)
         {
-            cout << "Inicio de sesion cancelado." << endl;
-            Consola::pausa();
-            return ClaseUsuarios();
+            contraseniaUser = Entrada::leerPassword("Contrasena (0 para volver): ");
+
+            if (contraseniaUser == "0")
+            {
+                volverALista = true;
+                break;
+            }
+
+            if (!contraseniaUser.empty())
+            {
+                break;
+            }
+
+            cout << "La contrasena no puede quedar vacia." << endl;
         }
 
-        if (!Entrada::leerNombrePersona("Apellido (0 para cancelar): ", apellidoUser, true))
+        if (volverALista)
         {
-            cout << "Inicio de sesion cancelado." << endl;
-            Consola::pausa();
-            return ClaseUsuarios();
+            continue; // Vuelve a mostrar la lista de usuarios
         }
 
-        if (!Entrada::leerTextoLibre("Contraseña: ", contraseniaUser, true, ""))
+        // Validamos directo contra el usuario seleccionado
+        if (usuarioSeleccionado.getPassword() == contraseniaUser)
         {
-            cout << "Inicio de sesion cancelado." << endl;
+            cout << "\nUSUARIO INGRESADO CON EXITO!!" << endl;
             Consola::pausa();
-            return ClaseUsuarios();
-        }
-
-        auto rolUsuario = crearStorageAlmacen();
-        auto ususarioPermisos = rolUsuario.get_all<ClaseUsuarios>(
-            where(c(&ClaseUsuarios::getNombreUsuario) == nombreUser and 
-                  c(&ClaseUsuarios::getApellidoUsuario) == apellidoUser and 
-                  c(&ClaseUsuarios::getPassword) == contraseniaUser)
-        );
-        
-        if (ususarioPermisos.empty())
-        {
-            cout << "\nError: usuario o contrasenia no corresponde a uno registrado." << endl;
-            cout << "Vuelva a intentar..." << endl;
-            Consola::pausa();
+            return usuarioSeleccionado;
         }
         else
         {
-            ClaseUsuarios usuarioLogueado = ususarioPermisos.front();
-            cout << "USUARIO INGRESADO CON EXITO!!" <<endl;
+            cout << "\nError: contrasena incorrecta. Vuelva a intentar..." << endl;
             Consola::pausa();
-            return usuarioLogueado;
         }
-        
-    } while (!encontrado);
-
-    return ClaseUsuarios();
+    }
 }
-
 void GestorBaseDatos::correccionStockGeneral()
 {
     ClaseUsuarios userActual = ClaseUsuarios::getUsuarioLogeado();
@@ -1090,10 +1301,10 @@ void GestorBaseDatos::correccionStockGeneral()
 
     auto storage = crearStorageAlmacen();
 
-    Consola::pantallaTitulo("CORREGIR STOCK");
+    Selector::pantallaSeccion("CORREGIR STOCK", "Elija motivo, cantidad y direccion | 0: cancelar");
 
     Productos producto;
-    std::string eanProducto;
+    string eanProducto;
     if (!elegirProductoOperacion("Corregir stock", producto, eanProducto))
     {
         cout << "Correccion cancelada." << endl;
@@ -1103,7 +1314,7 @@ void GestorBaseDatos::correccionStockGeneral()
 
     auto listaSistema = storage.get_all<ListasDeSistema>();
 
-    std::vector<std::string> motivos;
+    vector<string> motivos;
     if (!listaSistema.empty())
     {
         motivos = separarLista(listaSistema.front().getmotivoCorreccion());
@@ -1114,13 +1325,13 @@ void GestorBaseDatos::correccionStockGeneral()
                    "ERROR DE CARGA", "PÉRDIDA / ROBO", "OTRO"};
     }
 
-    std::vector<std::pair<int, std::string>> opcionesMotivo;
+    vector<pair<int, string>> opcionesMotivo;
     for (size_t i = 0; i < motivos.size(); i++)
     {
-        opcionesMotivo.push_back(std::make_pair((int)i + 1, motivos[i]));
+        opcionesMotivo.push_back(make_pair((int)i + 1, motivos[i]));
     }
 
-    std::string motivo = "OTRO";
+    string motivo = "OTRO";
     int motivoElegido = Selector::elegirOpcion("Corregir stock - Motivo", opcionesMotivo);
     if (motivoElegido == Selector::CANCELADO)
     {
@@ -1151,7 +1362,7 @@ void GestorBaseDatos::correccionStockGeneral()
         return;
     }
 
-    std::vector<std::string> direcciones;
+    vector<string> direcciones;
     if (!listaSistema.empty())
     {
         direcciones = separarLista(listaSistema.front().getDireccionstock());
@@ -1161,13 +1372,13 @@ void GestorBaseDatos::correccionStockGeneral()
         direcciones = {"SUMA", "RESTA"};
     }
 
-    std::vector<std::pair<int, std::string>> opcionesDireccion;
+    vector<pair<int, string>> opcionesDireccion;
     for (size_t i = 0; i < direcciones.size(); i++)
     {
-        opcionesDireccion.push_back(std::make_pair((int)i + 1, direcciones[i]));
+        opcionesDireccion.push_back(make_pair((int)i + 1, direcciones[i]));
     }
 
-    std::string direccion = "SUMA";
+    string direccion = "SUMA";
     int direccionElegida = Selector::elegirOpcion("Corregir stock - Direccion", opcionesDireccion);
     if (direccionElegida == Selector::CANCELADO)
     {
@@ -1250,7 +1461,7 @@ void GestorBaseDatos::correccionStockGeneral()
         cout << " ID de movimiento: " << correccion.getIdMovimiento() << endl;
         cout << "===========================================================" << endl;
     }
-    catch (const std::exception &e)
+    catch (const exception &e)
     {
         cout << "ERROR al guardar la correccion: " << e.what() << endl;
     }
@@ -1299,7 +1510,7 @@ void GestorBaseDatos::SubcategoriasMod()
 
             auto categorias = storage.get_all<CategoriaORM>(
                 where(c(&CategoriaORM::id) == idCategoria));
-            std::string nombreCategoria = categorias.empty()
+            string nombreCategoria = categorias.empty()
                 ? "SIN CATEGORIA"
                 : categorias.front().nombre;
 
@@ -1313,10 +1524,10 @@ void GestorBaseDatos::SubcategoriasMod()
                 continue;
             }
 
-            std::vector<std::pair<int, std::string>> lista;
+            vector<pair<int, string>> lista;
             for (auto& sub : subcategorias)
             {
-                lista.push_back(std::make_pair(sub.id, sub.nombre));
+                lista.push_back(make_pair(sub.id, sub.nombre));
             }
 
             int idSubcategoria = Selector::elegirDeLista(
@@ -1346,12 +1557,12 @@ void GestorBaseDatos::SubcategoriasMod()
                 continue;
             }
 
-            Consola::pantallaTitulo(
+            Selector::pantallaSeccion(
                 "MODIFICAR SUBCATEGORIA",
                 "Categoria: " + nombreCategoria);
             cout << "Nombre actual: " << subElegida.nombre << endl;
 
-            std::string nuevoNombre;
+            string nuevoNombre;
             if (!Entrada::leerNombreCatalogo("Ingrese el nuevo nombre: ", nuevoNombre))
             {
                 cout << "Sin entrada. No se modifico la subcategoria." << endl;
@@ -1366,7 +1577,7 @@ void GestorBaseDatos::SubcategoriasMod()
                 storage.update(subElegida);
                 cout << "Subcategoria modificada con exito." << endl;
             }
-            catch (const std::exception& e)
+            catch (const exception& e)
             {
                 cout << "Error al actualizar la subcategoria: " << e.what() << endl;
             }
@@ -1382,15 +1593,15 @@ void GestorBaseDatos::SubcategoriasMod()
 
             auto categorias = storage.get_all<CategoriaORM>(
                 where(c(&CategoriaORM::id) == idCategoria));
-            std::string nombreCategoria = categorias.empty()
+            string nombreCategoria = categorias.empty()
                 ? "SIN CATEGORIA"
                 : categorias.front().nombre;
 
-            Consola::pantallaTitulo(
+            Selector::pantallaSeccion(
                 "NUEVA SUBCATEGORIA",
                 "Categoria: " + nombreCategoria);
 
-            std::string nombre;
+            string nombre;
             if (!Entrada::leerNombreCatalogo("Nombre de la nueva subcategoria: ", nombre))
             {
                 cout << "Sin entrada. No se creo la subcategoria." << endl;
@@ -1407,7 +1618,7 @@ void GestorBaseDatos::SubcategoriasMod()
                 int idNueva = storage.insert(nueva);
                 cout << "Subcategoria creada con exito. ID: " << idNueva << endl;
             }
-            catch (const std::exception& e)
+            catch (const exception& e)
             {
                 cout << "Error al crear la subcategoria: " << e.what() << endl;
             }
@@ -1423,7 +1634,7 @@ void GestorBaseDatos::CategoriasMod()
     if (usuarioLogueado.getRolUsuario() != "ADMINISTRADOR")
     {
         cout << "======= USUARIO INVALIDO =======" << endl;
-        cout << "Usted no tiene permisos para comprar:" <<endl;
+        cout << "Usted no tiene permisos para modificar categorias:" << endl;
         cout << "Usuario:" << usuarioLogueado.getNombreUsuario() << endl; 
         cout << "Su rol de " << "" << usuarioLogueado.getRolUsuario() << "" << " no esta autorizado:" << endl;
         cout << "==============================" <<endl;
@@ -1460,10 +1671,10 @@ void GestorBaseDatos::CategoriasMod()
                     return;
                 }
 
-                std::vector<std::pair<int, std::string>> listaCategorias;
+                vector<pair<int, string>> listaCategorias;
                 for (const auto &cat : categorias)
                 {
-                    listaCategorias.push_back(std::make_pair(cat.id, cat.nombre));
+                    listaCategorias.push_back(make_pair(cat.id, cat.nombre));
                 }
 
                 int idCategoria = Selector::elegirDeLista("Modificar categoria - Elegir cual", listaCategorias);
@@ -1491,7 +1702,7 @@ void GestorBaseDatos::CategoriasMod()
                     break;
                 }
     
-                Consola::pantallaTitulo("MODIFICAR CATEGORIA");
+                Selector::pantallaSeccion("MODIFICAR CATEGORIA", "Escriba el nuevo nombre de la categoria");
                 cout << "Nombre actual: " << categoriaElegida.nombre << endl;
                 string nuevoNombre;
                 if (!Entrada::leerNombreCatalogo("Ingrese el nuevo nombre: ", nuevoNombre))
@@ -1508,7 +1719,7 @@ void GestorBaseDatos::CategoriasMod()
                     storage.update(categoriaElegida);
                     cout << "Categoria modificada con exito." << endl;
                 }
-                catch (const std::exception &e)
+                catch (const exception &e)
                 {
                     cout << "Error al actualizar los datos: " << e.what() << endl;
                 }
@@ -1518,7 +1729,7 @@ void GestorBaseDatos::CategoriasMod()
     
             case 2:
             {
-                Consola::pantallaTitulo("NUEVA CATEGORIA");
+                Selector::pantallaSeccion("NUEVA CATEGORIA", "Escriba el nombre de la nueva categoria");
                 string nuevoNombre;
                 if (!Entrada::leerNombreCatalogo("Ingrese el nombre de la nueva categoria: ", nuevoNombre))
                 {
@@ -1535,7 +1746,7 @@ void GestorBaseDatos::CategoriasMod()
                     storage.insert(nuevaCategoria);
                     cout << "Categoria creada con exito." << endl;
                 }
-                catch (const std::exception &e)
+                catch (const exception &e)
                 {
                     cout << "Error al crear la categoria: " << e.what() << endl;
                 }
@@ -1561,7 +1772,7 @@ void GestorBaseDatos::AltaDeUsuario(string nombreu, string apellidou, string rol
     if (usuarioLogeado.getRolUsuario() != "ADMINISTRADOR")
     {
           cout << "======= USUARIO INVALIDO =======" << endl;
-        cout << "Usted no tiene permisos para comprar:" <<endl;
+        cout << "Usted no tiene permisos para dar de alta usuarios:" << endl;
         cout << "Usuario:" << usuarioLogeado.getNombreUsuario() << endl; 
         cout << "Su rol de " << "" << usuarioLogeado.getRolUsuario() << "" << " no esta autorizado:" << endl;
         cout << "==============================" <<endl;
@@ -1609,13 +1820,13 @@ void GestorBaseDatos::AltaDeUsuario(string nombreu, string apellidou, string rol
         cout << "USUARIO AGREGADO: " << nombreu << " " << apellidou
              << " (" << roluser << ")" << endl;
     }
-    catch (const std::exception &e)
+    catch (const exception &e)
     {
         cout << "ERROR AL INGRESAR AL USUARIO: " << e.what() << endl;
     }
 }
 
-bool GestorBaseDatos::AltaDeProducto(Productos& producto, const std::string& eanPrincipal)
+bool GestorBaseDatos::AltaDeProducto(Productos& producto, const string& eanPrincipal)
 {
     ClaseUsuarios usuarioLogeado = ClaseUsuarios::getUsuarioLogeado();
     if (usuarioLogeado.getRolUsuario() != "ADMINISTRADOR")
@@ -1624,7 +1835,7 @@ bool GestorBaseDatos::AltaDeProducto(Productos& producto, const std::string& ean
         return false;
     }
 
-    std::string eanNormalizado;
+    string eanNormalizado;
     if (!Entrada::parseEan(eanPrincipal, eanNormalizado))
     {
         cout << "ERROR: el EAN debe tener entre 8 y 14 digitos y solo puede contener numeros." << endl;
@@ -1696,7 +1907,7 @@ bool GestorBaseDatos::AltaDeProducto(Productos& producto, const std::string& ean
     {
         storage.transaction([&]() mutable {
             auto secuencias = storage.get_all<SecuenciaORM>(
-                where(c(&SecuenciaORM::nombre) == std::string("producto")));
+                where(c(&SecuenciaORM::nombre) == string("producto")));
 
             SecuenciaORM secuencia;
             if (secuencias.empty())
@@ -1769,7 +1980,7 @@ bool GestorBaseDatos::AltaDeProducto(Productos& producto, const std::string& ean
             return true;
         });
     }
-    catch (const std::exception &e)
+    catch (const exception &e)
     {
         cout << "ERROR al guardar el producto: " << e.what() << endl;
         return false;
@@ -1779,9 +1990,9 @@ bool GestorBaseDatos::AltaDeProducto(Productos& producto, const std::string& ean
     return true;
 }
 
-bool GestorBaseDatos::buscarProductoPorEan(const std::string& ean, Productos& producto)
+bool GestorBaseDatos::buscarProductoPorEan(const string& ean, Productos& producto)
 {
-    std::string eanNormalizado;
+    string eanNormalizado;
     if (!Entrada::parseEan(ean, eanNormalizado))
     {
         return false;
@@ -1807,7 +2018,7 @@ bool GestorBaseDatos::buscarProductoPorEan(const std::string& ean, Productos& pr
     return true;
 }
 
-bool GestorBaseDatos::elegirProductoOperacion(const std::string& titulo, Productos& productoElegido, std::string& eanLeido, bool registrarPendiente, int modoForzado)
+bool GestorBaseDatos::elegirProductoOperacion(const string& titulo, Productos& productoElegido, string& eanLeido, bool registrarPendiente, int modoForzado)
 {
     const bool verPrecios = usuarioPuedeVerPrecios();
 
@@ -1833,9 +2044,11 @@ bool GestorBaseDatos::elegirProductoOperacion(const std::string& titulo, Product
 
     if (modo == 1)
     {
-        Consola::limpiarPantalla();
+        Selector::pantallaSeccion(
+            titulo,
+            "Escriba el EAN | Enter: elegir por categoria | 0: cancelar");
 
-        std::string ean;
+        string ean;
         if (!Entrada::leerEan("EAN (0 para cancelar): ", ean, true))
         {
             return false;
@@ -1866,10 +2079,10 @@ bool GestorBaseDatos::elegirProductoOperacion(const std::string& titulo, Product
         return false;
     }
 
-    std::vector<std::pair<int, std::string>> listaCategorias;
+    vector<pair<int, string>> listaCategorias;
     for (auto& cat : categorias)
     {
-        listaCategorias.push_back(std::make_pair(cat.id, cat.nombre));
+        listaCategorias.push_back(make_pair(cat.id, cat.nombre));
     }
 
     int idCategoria = Selector::elegirDeLista(
@@ -1890,10 +2103,10 @@ bool GestorBaseDatos::elegirProductoOperacion(const std::string& titulo, Product
         return false;
     }
 
-    std::vector<std::pair<int, std::string>> listaSubcategorias;
+    vector<pair<int, string>> listaSubcategorias;
     for (auto& sub : subcategorias)
     {
-        listaSubcategorias.push_back(std::make_pair(sub.id, sub.nombre));
+        listaSubcategorias.push_back(make_pair(sub.id, sub.nombre));
     }
 
     int idSubcategoria = Selector::elegirDeLista(
@@ -1914,10 +2127,10 @@ bool GestorBaseDatos::elegirProductoOperacion(const std::string& titulo, Product
         return false;
     }
 
-    std::vector<std::pair<int, std::string>> listaProductos;
+    vector<pair<int, string>> listaProductos;
     for (auto& prod : productos)
     {
-        std::ostringstream texto;
+        ostringstream texto;
         texto << prod.getNombreProducto();
         if (verPrecios)
         {
@@ -1928,7 +2141,7 @@ bool GestorBaseDatos::elegirProductoOperacion(const std::string& titulo, Product
         {
             texto << " | REVISAR STOCK";
         }
-        listaProductos.push_back(std::make_pair(prod.getIdProducto(), texto.str()));
+        listaProductos.push_back(make_pair(prod.getIdProducto(), texto.str()));
     }
 
     int idProducto = Selector::elegirDeLista(
@@ -1965,7 +2178,7 @@ void GestorBaseDatos::venderProducto()
     if(userComplete.getRolUsuario() != "ADMINISTRADOR" && userComplete.getRolUsuario() != "VENDEDOR")
     {
         cout << "======= USUARIO INVALIDO =======" << endl;
-        cout << "Usted no tiene permisos para comprar:" <<endl;
+        cout << "Usted no tiene permisos para vender:" << endl;
         cout << "Usuario:" << userComplete.getNombreUsuario() << endl; 
         cout << "Su rol de " << "" << userComplete.getRolUsuario() << "" << " no esta autorizado:" << endl;
         cout << "==============================" <<endl;
@@ -1973,16 +2186,15 @@ void GestorBaseDatos::venderProducto()
         return;
     }
 
-    /////bool cancelarCarga = false;
     auto storage = crearStorageAlmacen();
 
-    Consola::pantallaTitulo("VENDER PRODUCTO");
+    Selector::pantallaSeccion("VENTA INDIVIDUAL", "Elija el producto, la cantidad y registre el pago");
 
     Productos producto;
-    std::string eanProducto;
-    if (!elegirProductoOperacion("Vender producto", producto, eanProducto))
+    string eanProducto;
+    if (!elegirProductoOperacion("Venta individual", producto, eanProducto))
     {
-        cout << "Compra cancelada." << endl;
+        cout << "Venta cancelada." << endl;
         Consola::pausa();
         return;
     }
@@ -1990,16 +2202,16 @@ void GestorBaseDatos::venderProducto()
     int cantidad = 0;
     cout << endl << "Stock actual: " << producto.getStockActual() << " unidades." << endl;
 
-    if (!Entrada::leerEntero("Cantidad a comprar (0 para cancelar): ", cantidad, 0, 1000000000))
+    if (!Entrada::leerEntero("Cantidad a vender (0 para cancelar): ", cantidad, 0, 1000000000))
     {
-        cout << endl << "Sin entrada. Compra cancelada." << endl;
+        cout << endl << "Sin entrada. Venta cancelada." << endl;
         Consola::pausa();
         return;
     }
 
     if (cantidad == 0)
     {
-        cout << "Compra cancelada." << endl;
+        cout << "Venta cancelada." << endl;
         Consola::pausa();
         return;
     }
@@ -2023,7 +2235,7 @@ void GestorBaseDatos::venderProducto()
 
     auto listaSistema = storage.get_all<ListasDeSistema>();
 
-    std::vector<std::string> mediosDePago;
+    vector<string> mediosDePago;
     if (!listaSistema.empty())
     {
         mediosDePago = separarLista(listaSistema.front().getMediodePago());
@@ -2033,17 +2245,17 @@ void GestorBaseDatos::venderProducto()
         mediosDePago = {"EFECTIVO", "TRANSFERENCIA", "DEBITO", "CREDITO", "QR"};
     }
 
-    auto elegirMedioDePago = [&]() -> std::string
+    auto elegirMedioDePago = [&]() -> string
     {
         if (mediosDePago.size() == 1)
         {
             return mediosDePago.front();
         }
 
-        std::vector<std::pair<int, std::string>> opcionesMedio;
+        vector<pair<int, string>> opcionesMedio;
         for (size_t i = 0; i < mediosDePago.size(); i++)
         {
-            opcionesMedio.push_back(std::make_pair((int)i + 1, mediosDePago[i]));
+            opcionesMedio.push_back(make_pair((int)i + 1, mediosDePago[i]));
         }
 
         int medioElegido = Selector::elegirOpcion("Medio de pago", opcionesMedio);
@@ -2054,7 +2266,7 @@ void GestorBaseDatos::venderProducto()
         return "";
     };
 
-    std::vector<PagosVenta> pagos;
+    vector<PagosVenta> pagos;
     long long totalCentavos = std::llround(venta.getTotalVenta() * 100.0);
     long long pagadoCentavos = 0;
 
@@ -2067,7 +2279,7 @@ void GestorBaseDatos::venderProducto()
         cout << "Pagado            : $" << dinero(pagadoCentavos / 100.0) << endl;
         cout << "Falta             : $" << dinero(faltaCentavos / 100.0) << endl;
 
-        std::string medioDePago = elegirMedioDePago();
+        string medioDePago = elegirMedioDePago();
         if (medioDePago.empty())
         {
             cout << "Venta cancelada." << endl;
@@ -2167,7 +2379,7 @@ void GestorBaseDatos::venderProducto()
         cout << endl << "[Venta guardada en la base de datos - ID " << idVentaGuardada << "]" << endl;
         cout << "[Movimiento de stock ID " << idMovimientoVenta << " - VENTA]" << endl;
     }
-    catch (const std::exception &e)
+    catch (const exception &e)
     {
         cout << "ERROR al guardar la venta en la base: " << e.what() << endl;
         Consola::pausa();
@@ -2280,7 +2492,7 @@ void GestorBaseDatos::venderProducto()
                 cout << " ID de movimiento: " << idMovimientoAnulacion << endl;
                 cout << "=======================================================" << endl;
             }
-            catch (const std::exception &e)
+            catch (const exception &e)
             {
                 cout << "ERROR al anular la venta: " << e.what() << endl;
             }
@@ -2315,17 +2527,17 @@ void GestorBaseDatos::venderProductoCarrito()
         Productos producto;
         int cantidad;
         double subtotal;
-        std::string eanLeido;
+        string eanLeido;
     };
 
-    std::vector<ItemCarrito> carrito;
+    vector<ItemCarrito> carrito;
 
     auto redondear = [](double importe)
     {
         return std::llround(importe * 100.0) / 100.0;
     };
 
-    auto agregarProductoAlCarrito = [&](const Productos& producto, const std::string& eanLeido) -> bool
+    auto agregarProductoAlCarrito = [&](const Productos& producto, const string& eanLeido) -> bool
     {
         int yaEnCarrito = 0;
         for (auto& item : carrito)
@@ -2399,8 +2611,8 @@ void GestorBaseDatos::venderProductoCarrito()
     while (true)
     {
         double totalCarrito = 0.0;
-        std::ostringstream resumen;
-        resumen << "Venta con carrito" << "\n";
+        ostringstream resumen;
+        resumen << "Venta multiple" << "\n";
 
         if (carrito.empty())
         {
@@ -2433,21 +2645,34 @@ void GestorBaseDatos::venderProductoCarrito()
             return;
         }
 
+        bool cobrarAhora = false;
+
         if (opcion == 1)
         {
-            const std::string ayudaAgregar =
-                "Escanee un EAN. Enter = buscar por categoria | 0 = volver al carrito";
-            Consola::pantallaTitulo("AGREGAR PRODUCTOS", ayudaAgregar);
+            const string ayudaAgregar =
+                "Escanee un EAN. Enter = categoria | 0 = volver al carrito | F = finalizar y cobrar";
+            Selector::pantallaSeccion("AGREGAR PRODUCTOS", ayudaAgregar);
 
             while (true)
             {
-                std::string entrada;
+                string entrada;
                 if (!Entrada::leerTextoLibre(
-                        "EAN (0 = volver, Enter = categoria): ",
+                        "EAN (0 = volver, Enter = categoria, F = cobrar): ",
                         entrada,
                         false,
                         ""))
                 {
+                    break;
+                }
+
+                if (entrada == "F" || entrada == "f")
+                {
+                    if (carrito.empty())
+                    {
+                        cout << "El carrito esta vacio." << endl;
+                        continue;
+                    }
+                    cobrarAhora = true;
                     break;
                 }
 
@@ -2459,19 +2684,19 @@ void GestorBaseDatos::venderProductoCarrito()
                 if (entrada.empty() || entrada == "C" || entrada == "c")
                 {
                     Productos producto;
-                    std::string eanLeido;
+                    string eanLeido;
                     if (!elegirProductoOperacion("Carrito", producto, eanLeido, true, 2))
                     {
-                        Consola::pantallaTitulo("AGREGAR PRODUCTOS", ayudaAgregar);
+                        Selector::pantallaSeccion("AGREGAR PRODUCTOS", ayudaAgregar);
                         continue;
                     }
 
                     agregarProductoAlCarrito(producto, eanLeido);
-                    Consola::pantallaTitulo("AGREGAR PRODUCTOS", ayudaAgregar);
+                    Selector::pantallaSeccion("AGREGAR PRODUCTOS", ayudaAgregar);
                     continue;
                 }
 
-                std::string eanNormalizado;
+                string eanNormalizado;
                 if (!Entrada::parseEan(entrada, eanNormalizado))
                 {
                     cout << "EAN invalido: debe tener entre 8 y 14 digitos y solo numeros." << endl;
@@ -2488,7 +2713,10 @@ void GestorBaseDatos::venderProductoCarrito()
                 agregarProductoAlCarrito(producto, eanNormalizado);
             }
 
-            continue;
+            if (!cobrarAhora)
+            {
+                continue;
+            }
         }
         else if (opcion == 2)
         {
@@ -2499,14 +2727,14 @@ void GestorBaseDatos::venderProductoCarrito()
                 continue;
             }
 
-            std::vector<std::pair<int, std::string>> opciones;
+            vector<pair<int, string>> opciones;
             for (size_t i = 0; i < carrito.size(); i++)
             {
-                std::ostringstream texto;
+                ostringstream texto;
                 texto << carrito[i].producto.getNombreProducto()
                       << " | Cantidad: " << carrito[i].cantidad
                       << " | Subtotal: $" << dinero(carrito[i].subtotal);
-                opciones.push_back(std::make_pair((int)i + 1, texto.str()));
+                opciones.push_back(make_pair((int)i + 1, texto.str()));
             }
 
             int elegido = Selector::elegirDeLista(
@@ -2521,9 +2749,9 @@ void GestorBaseDatos::venderProductoCarrito()
             cout << "Producto quitado del carrito." << endl;
             Consola::pausa();
         }
-        else if (opcion == 3)
+        if (opcion == 3 || cobrarAhora)
         {
-            Consola::limpiarPantalla();
+            Selector::pantallaSeccion("COBRAR VENTA", "Revise el total y registre los pagos");
 
             if (carrito.empty())
             {
@@ -2576,7 +2804,7 @@ void GestorBaseDatos::venderProductoCarrito()
 
             auto listaSistema = storage.get_all<ListasDeSistema>();
 
-            std::vector<std::string> mediosDePago;
+            vector<string> mediosDePago;
             if (!listaSistema.empty())
             {
                 mediosDePago = separarLista(listaSistema.front().getMediodePago());
@@ -2586,17 +2814,17 @@ void GestorBaseDatos::venderProductoCarrito()
                 mediosDePago = {"EFECTIVO", "TRANSFERENCIA", "DEBITO", "CREDITO", "QR"};
             }
 
-            auto elegirMedioDePago = [&]() -> std::string
+            auto elegirMedioDePago = [&]() -> string
             {
                 if (mediosDePago.size() == 1)
                 {
                     return mediosDePago.front();
                 }
 
-                std::vector<std::pair<int, std::string>> opcionesMedio;
+                vector<pair<int, string>> opcionesMedio;
                 for (size_t i = 0; i < mediosDePago.size(); i++)
                 {
-                    opcionesMedio.push_back(std::make_pair((int)i + 1, mediosDePago[i]));
+                    opcionesMedio.push_back(make_pair((int)i + 1, mediosDePago[i]));
                 }
 
                 int medioElegido = Selector::elegirOpcion("Medio de pago", opcionesMedio);
@@ -2607,7 +2835,7 @@ void GestorBaseDatos::venderProductoCarrito()
                 return "";
             };
 
-            std::vector<PagosVenta> pagos;
+            vector<PagosVenta> pagos;
             long long pagadoCentavos = 0;
             bool cobroCancelado = false;
 
@@ -2620,7 +2848,7 @@ void GestorBaseDatos::venderProductoCarrito()
                 cout << "Pagado            : $" << dinero(pagadoCentavos / 100.0) << endl;
                 cout << "Falta             : $" << dinero(faltaCentavos / 100.0) << endl;
 
-                std::string medioDePago = elegirMedioDePago();
+                string medioDePago = elegirMedioDePago();
                 if (medioDePago.empty())
                 {
                     cobroCancelado = true;
@@ -2705,7 +2933,7 @@ void GestorBaseDatos::venderProductoCarrito()
                         DetalleVenta detalle;
                         detalle.setIdDetalle(0);
                         detalle.setIdVenta(idVentaGuardada);
-                        detalle.setCodigoInterno(std::to_string(item.producto.getIdProducto()));
+                        detalle.setCodigoInterno(to_string(item.producto.getIdProducto()));
                         detalle.setEanD(item.eanLeido);
                         detalle.setProductoSnapshot(item.producto.getNombreProducto());
                         detalle.setPrecio(item.producto.getPrecio());
@@ -2735,7 +2963,7 @@ void GestorBaseDatos::venderProductoCarrito()
                     return true;
                 });
             }
-            catch (const std::exception& e)
+            catch (const exception& e)
             {
                 cout << "ERROR al guardar la venta: " << e.what() << endl;
                 Consola::pausa();
@@ -2754,7 +2982,7 @@ void GestorBaseDatos::venderProductoCarrito()
                 }
             }
 
-            Consola::pantallaTitulo("TICKET DE VENTA");
+            Selector::pantallaSeccion("TICKET DE VENTA", "Revise el detalle de la venta");
             cout << " ID de venta : " << idVentaGuardada << endl;
             cout << " Fecha    : " << venta.getFechaFormateada() << "  Hora: " << venta.getHoraFormateada() << endl;
             cout << " Vendedor : " << venta.getVendedor() << endl;
@@ -2793,7 +3021,7 @@ void GestorBaseDatos::venderProductoCarrito()
             {
                 if (Selector::confirmar("¿Desea anular la venta?"))
                 {
-                    std::vector<std::string> motivos;
+                    vector<string> motivos;
                     if (!listaSistema.empty())
                     {
                         motivos = separarLista(listaSistema.front().getmotivoCorreccion());
@@ -2804,13 +3032,13 @@ void GestorBaseDatos::venderProductoCarrito()
                                    "ERROR DE CARGA", "PÉRDIDA / ROBO", "OTRO"};
                     }
 
-                    std::vector<std::pair<int, std::string>> opcionesMotivo;
+                    vector<pair<int, string>> opcionesMotivo;
                     for (size_t i = 0; i < motivos.size(); i++)
                     {
-                        opcionesMotivo.push_back(std::make_pair((int)i + 1, motivos[i]));
+                        opcionesMotivo.push_back(make_pair((int)i + 1, motivos[i]));
                     }
 
-                    std::string motivo = "OTRO";
+                    string motivo = "OTRO";
                     int motivoElegido = Selector::elegirOpcion("Motivo de anulacion", opcionesMotivo);
                     if (motivoElegido >= 1 && motivoElegido <= (int)motivos.size())
                     {
@@ -2859,7 +3087,7 @@ void GestorBaseDatos::venderProductoCarrito()
                             return true;
                         });
                     }
-                    catch (const std::exception& e)
+                    catch (const exception& e)
                     {
                         cout << "ERROR al anular la venta: " << e.what() << endl;
                         Consola::pausa();
@@ -2896,10 +3124,10 @@ void GestorBaseDatos::eliminarProducto()
 
     auto storage = crearStorageAlmacen();
 
-    Consola::pantallaTitulo("ELIMINAR PRODUCTO");
+    Selector::pantallaSeccion("ELIMINAR PRODUCTO", "Elija el producto a eliminar");
 
     Productos producto;
-    std::string eanLeido;
+    string eanLeido;
     if (!elegirProductoOperacion("Eliminar producto", producto, eanLeido, false))
     {
         cout << "Operacion cancelada." << endl;
@@ -2945,7 +3173,7 @@ void GestorBaseDatos::eliminarProducto()
             return true;
         });
     }
-    catch (const std::exception& e)
+    catch (const exception& e)
     {
         cout << "ERROR al eliminar el producto: " << e.what() << endl;
         Consola::pausa();
@@ -2972,7 +3200,7 @@ void GestorBaseDatos::mostrarUltimaVenta()
     mostrarVentaPorId(ventas.back().idVenta, "ULTIMA VENTA REGISTRADA");
 }
 
-void GestorBaseDatos::mostrarVentaPorId(int idVenta, const std::string& titulo, bool permitirAnulacion)
+void GestorBaseDatos::mostrarVentaPorId(int idVenta, const string& titulo, bool permitirAnulacion)
 {
     auto storage = crearStorageAlmacen();
 
@@ -3103,10 +3331,10 @@ void GestorBaseDatos::historialVentas()
         /// Se reconstruye la lista en cada vuelta para reflejar una anulacion
         /// recien hecha sin tener que salir y volver a entrar al historial.
         auto ventasActuales = storage.get_all<VentaORM>(order_by(&VentaORM::idVenta));
-        std::vector<std::pair<int, std::string>> listaVentas;
+        vector<pair<int, string>> listaVentas;
         for (auto it = ventasActuales.rbegin(); it != ventasActuales.rend(); ++it)
         {
-            std::ostringstream texto;
+            ostringstream texto;
             texto << it->fechaHora
                   << " | " << it->vendedor
                   << " | Total: $" << dinero(it->totalVenta)
@@ -3115,7 +3343,7 @@ void GestorBaseDatos::historialVentas()
             {
                 texto << " (" << it->motivoAnulacion << ")";
             }
-            listaVentas.push_back(std::make_pair(it->idVenta, texto.str()));
+            listaVentas.push_back(make_pair(it->idVenta, texto.str()));
         }
 
         int idVenta = Selector::elegirDeLista(
@@ -3160,7 +3388,7 @@ bool GestorBaseDatos::anularVentaDesdeHistorial(int idVenta)
     }
 
     auto listaSistema = storage.get_all<ListasDeSistema>();
-    std::vector<std::string> motivos;
+    vector<string> motivos;
     if (!listaSistema.empty())
     {
         motivos = separarLista(listaSistema.front().getmotivoCorreccion());
@@ -3171,10 +3399,10 @@ bool GestorBaseDatos::anularVentaDesdeHistorial(int idVenta)
                    "ERROR DE CARGA", "PÉRDIDA / ROBO", "OTRO"};
     }
 
-    std::vector<std::pair<int, std::string>> opcionesMotivo;
+    vector<pair<int, string>> opcionesMotivo;
     for (size_t i = 0; i < motivos.size(); i++)
     {
-        opcionesMotivo.push_back(std::make_pair(static_cast<int>(i) + 1, motivos[i]));
+        opcionesMotivo.push_back(make_pair(static_cast<int>(i) + 1, motivos[i]));
     }
 
     int motivoElegido = Selector::elegirOpcion("Anular venta - Motivo", opcionesMotivo);
@@ -3185,13 +3413,13 @@ bool GestorBaseDatos::anularVentaDesdeHistorial(int idVenta)
         return false;
     }
 
-    std::string motivo = "OTRO";
+    string motivo = "OTRO";
     if (motivoElegido >= 1 && motivoElegido <= static_cast<int>(motivos.size()))
     {
         motivo = motivos[motivoElegido - 1];
     }
 
-    std::string observacion;
+    string observacion;
     if (!Entrada::leerTextoLibre("Observacion (Enter = sin observacion): ", observacion, false, ""))
     {
         cout << "Anulacion cancelada." << endl;
@@ -3199,7 +3427,7 @@ bool GestorBaseDatos::anularVentaDesdeHistorial(int idVenta)
         return false;
     }
 
-    if (!Selector::confirmar("¿Confirmar anulacion de la venta con ID " + std::to_string(idVenta) + "?"))
+    if (!Selector::confirmar("¿Confirmar anulacion de la venta con ID " + to_string(idVenta) + "?"))
     {
         cout << "Anulacion cancelada." << endl;
         Consola::pausa();
@@ -3211,7 +3439,7 @@ bool GestorBaseDatos::anularVentaDesdeHistorial(int idVenta)
     return anulada;
 }
 
-bool GestorBaseDatos::anularVentaConfirmada(int idVenta, const std::string& motivo,const std::string& observacion)
+bool GestorBaseDatos::anularVentaConfirmada(int idVenta, const string& motivo,const string& observacion)
 {
     ClaseUsuarios usuarioActual = ClaseUsuarios::getUsuarioLogeado();
     if (usuarioActual.getRolUsuario() != "ADMINISTRADOR")
@@ -3251,7 +3479,7 @@ bool GestorBaseDatos::anularVentaConfirmada(int idVenta, const std::string& moti
         DetalleVenta detalle;
     };
 
-    std::vector<LineaAnulacion> lineas;
+    vector<LineaAnulacion> lineas;
     for (auto& detalle : detalles)
     {
         int idProducto = 0;
@@ -3285,7 +3513,7 @@ bool GestorBaseDatos::anularVentaConfirmada(int idVenta, const std::string& moti
     }
 
     auto listaSistema = storage.get_all<ListasDeSistema>();
-    std::string tipoAnulacion = "ANULACIÓN VENTA";
+    string tipoAnulacion = "ANULACIÓN VENTA";
     if (!listaSistema.empty())
     {
         for (auto& tipo : separarLista(listaSistema.front().getTipoMovimiento()))
@@ -3298,9 +3526,9 @@ bool GestorBaseDatos::anularVentaConfirmada(int idVenta, const std::string& moti
         }
     }
 
-    std::string motivoFinal = motivo.empty() ? "OTRO" : motivo;
-    std::string usuarioNombre = usuarioActual.getNombreUsuario() + " " + usuarioActual.getApellidoUsuario();
-    std::string fechaAnulacion = fechaHoraActual();
+    string motivoFinal = motivo.empty() ? "OTRO" : motivo;
+    string usuarioNombre = usuarioActual.getNombreUsuario() + " " + usuarioActual.getApellidoUsuario();
+    string fechaAnulacion = fechaHoraActual();
 
     try
     {
@@ -3309,7 +3537,7 @@ bool GestorBaseDatos::anularVentaConfirmada(int idVenta, const std::string& moti
             VentaORM venta = storage.get<VentaORM>(idVenta);
             if (venta.estadoVenta != "CONFIRMADA")
             {
-                throw std::runtime_error("La venta ya no esta confirmada.");
+                throw runtime_error("La venta ya no esta confirmada.");
             }
 
             venta.estadoVenta = "ANULADA";
@@ -3335,14 +3563,14 @@ bool GestorBaseDatos::anularVentaConfirmada(int idVenta, const std::string& moti
                     linea.detalle.getCantidadP(),
                     linea.detalle.getCantidadP(),
                     usuarioNombre,
-                    "ANULACIÓN VENTA N° " + std::to_string(idVenta));
+                    "ANULACIÓN VENTA N° " + to_string(idVenta));
                 storage.insert(movimiento);
             }
 
             return true;
         });
     }
-    catch (const std::exception& e)
+    catch (const exception& e)
     {
         cout << "ERROR al anular la venta: " << e.what() << endl;
         return false;
@@ -3428,7 +3656,7 @@ void GestorBaseDatos::MovimientosStock()
         multi_order_by(order_by(&MovimientoStock::getFechaHora),
                        order_by(&MovimientoStock::getIdMovimiento)));
 
-    std::vector<MovimientoStock> movimientos;
+    vector<MovimientoStock> movimientos;
     for (auto& mov : todosLosMovimientos)
     {
         if (mov.getMotivo() == "SALDO INICIAL" && mov.getUsuario() == "MIGRACION")
@@ -3472,7 +3700,7 @@ void GestorBaseDatos::MovimientosStock()
         cout << " Cantidad  : " << mov.getCantidad() << endl;
         cout << " Impacto   : " << (mov.getImpactoStock() > 0 ? "+" : "") << mov.getImpactoStock() << endl;
         cout << " Usuario   : " << mov.getUsuario() << endl;
-        std::string referencia = mov.getReferencia();
+        string referencia = mov.getReferencia();
         if (!verPrecios)
         {
             referencia = referenciaSinImportes(referencia);
@@ -3514,25 +3742,25 @@ bool GestorBaseDatos::generarCompraDehoy()
     struct SugerenciaCompra
     {
         Productos producto;
-        std::string eanPrincipal;
-        std::string eanComparador;
+        string eanPrincipal;
+        string eanComparador;
         bool tieneComparador;
         double precioMinimo;
         double precioMaximo;
         double diferenciaPorcentaje;
-        std::string mejorProveedor;
+        string mejorProveedor;
         int cantidadSugerida;
         int cantidadDecidida;
-        std::string revisionPrecio;
-        std::string detalleRevision;
-        std::string estadoCompra;
+        string revisionPrecio;
+        string detalleRevision;
+        string estadoCompra;
     };
 
     auto productos = storage.get_all<Productos>(order_by(&Productos::getNombreProducto));
     auto eanes = storage.get_all<EanProductos>();
 
-    std::map<int, std::vector<std::string>> eanesPorProducto;
-    std::map<int, std::string> eanPrincipalPorProducto;
+    map<int, vector<string>> eanesPorProducto;
+    map<int, string> eanPrincipalPorProducto;
     for (auto& ean : eanes)
     {
         eanesPorProducto[ean.getIdProductoorigen()].push_back(ean.getEanProductos());
@@ -3543,7 +3771,7 @@ bool GestorBaseDatos::generarCompraDehoy()
     }
 
     auto comparador = storage.get_all<Comparador>();
-    std::map<std::string, Comparador> comparadorPorEan;
+    map<string, Comparador> comparadorPorEan;
     for (auto& comp : comparador)
     {
         auto encontrado = comparadorPorEan.find(comp.getCodigoEanSepa());
@@ -3555,8 +3783,8 @@ bool GestorBaseDatos::generarCompraDehoy()
     }
 
     auto listaSistema = storage.get_all<ListasDeSistema>();
-    std::vector<std::string> revisiones;
-    std::vector<std::string> estados;
+    vector<string> revisiones;
+    vector<string> estados;
     if (!listaSistema.empty())
     {
         revisiones = separarLista(listaSistema.front().getRevisionPrecio());
@@ -3571,7 +3799,7 @@ bool GestorBaseDatos::generarCompraDehoy()
         estados = {"PENDIENTE", "COMPRADO", "OMITIDO"};
     }
 
-    std::vector<SugerenciaCompra> sugerencias;
+    vector<SugerenciaCompra> sugerencias;
 
     for (auto& producto : productos)
     {
@@ -3633,14 +3861,14 @@ bool GestorBaseDatos::generarCompraDehoy()
 
     auto porcentaje = [](double valor)
     {
-        std::ostringstream salida;
-        salida << std::fixed << std::setprecision(2) << valor;
+        ostringstream salida;
+        salida << fixed << setprecision(2) << valor;
         return salida.str();
     };
 
     auto mostrarLista = [&]()
     {
-        Consola::pantallaTitulo(
+        Selector::pantallaSeccion(
             "COMPRAR HOY - STOCK BAJO",
             "Productos con stock actual <= stock minimo");
         for (auto& s : sugerencias)
@@ -3696,17 +3924,17 @@ bool GestorBaseDatos::generarCompraDehoy()
 
         if (opcion == 2)
         {
-            std::vector<std::pair<int, std::string>> opciones;
+            vector<pair<int, string>> opciones;
             for (auto& s : sugerencias)
             {
-                std::ostringstream texto;
+                ostringstream texto;
                 texto << s.producto.getNombreProducto()
                       << " | Stock: " << s.producto.getStockActual()
                       << "/" << s.producto.getStockMinimo()
                       << " | Sugerida: " << s.cantidadSugerida
                       << " | Decidida: " << s.cantidadDecidida
                       << " | " << s.estadoCompra;
-                opciones.push_back(std::make_pair(s.producto.getIdProducto(), texto.str()));
+                opciones.push_back(make_pair(s.producto.getIdProducto(), texto.str()));
             }
 
             int idProducto = Selector::elegirDeLista(
@@ -3738,7 +3966,7 @@ bool GestorBaseDatos::generarCompraDehoy()
             cout << "Cantidad sugerida: " << s->cantidadSugerida << endl;
 
             int cantidadDecidida = s->cantidadDecidida;
-            if (!Entrada::leerEntero("Cantidad decidida (Enter = " + std::to_string(s->cantidadDecidida) + "): ", cantidadDecidida, 0, 1000000000, true))
+            if (!Entrada::leerEntero("Cantidad decidida (Enter = " + to_string(s->cantidadDecidida) + "): ", cantidadDecidida, 0, 1000000000, true))
             {
                 cout << "Sin entrada. Se mantiene la cantidad anterior." << endl;
             }
@@ -3747,10 +3975,10 @@ bool GestorBaseDatos::generarCompraDehoy()
                 s->cantidadDecidida = cantidadDecidida;
             }
 
-            std::vector<std::pair<int, std::string>> opcionesRevision;
+            vector<pair<int, string>> opcionesRevision;
             for (size_t i = 0; i < revisiones.size(); i++)
             {
-                opcionesRevision.push_back(std::make_pair((int)i + 1, revisiones[i]));
+                opcionesRevision.push_back(make_pair((int)i + 1, revisiones[i]));
             }
             int revisionElegida = Selector::elegirOpcion("Revision de precio", opcionesRevision);
             if (revisionElegida >= 1 && revisionElegida <= (int)revisiones.size())
@@ -3758,7 +3986,7 @@ bool GestorBaseDatos::generarCompraDehoy()
                 s->revisionPrecio = revisiones[revisionElegida - 1];
             }
 
-            std::string detalle = s->detalleRevision;
+            string detalle = s->detalleRevision;
             if (!Entrada::leerTextoLibre("Detalle de revision (Enter = mantener): ", detalle, false, s->detalleRevision))
             {
                 cout << "Sin entrada. Se mantiene el detalle anterior." << endl;
@@ -3768,10 +3996,10 @@ bool GestorBaseDatos::generarCompraDehoy()
                 s->detalleRevision = detalle;
             }
 
-            std::vector<std::pair<int, std::string>> opcionesEstado;
+            vector<pair<int, string>> opcionesEstado;
             for (size_t i = 0; i < estados.size(); i++)
             {
-                opcionesEstado.push_back(std::make_pair((int)i + 1, estados[i]));
+                opcionesEstado.push_back(make_pair((int)i + 1, estados[i]));
             }
             int estadoElegido = Selector::elegirOpcion("Estado de compra", opcionesEstado);
             if (estadoElegido >= 1 && estadoElegido <= (int)estados.size())
@@ -3786,7 +4014,7 @@ bool GestorBaseDatos::generarCompraDehoy()
 
         if (opcion == 3)
         {
-            Consola::limpiarPantalla();
+            Selector::pantallaSeccion("CONFIRMAR COMPRA", "Revise los productos y confirme la compra");
 
             int comprados = 0;
             double totalEstimado = 0.0;
@@ -3828,7 +4056,7 @@ bool GestorBaseDatos::generarCompraDehoy()
                             continue;
                         }
 
-                        std::string ean = s.eanComparador;
+                        string ean = s.eanComparador;
                         if (ean.empty())
                         {
                             ean = s.eanPrincipal;
@@ -3838,7 +4066,7 @@ bool GestorBaseDatos::generarCompraDehoy()
                             ean = "SIN EAN";
                         }
 
-                        std::string referencia = "COMPRA HOY - " + s.mejorProveedor;
+                        string referencia = "COMPRA HOY - " + s.mejorProveedor;
                         if (s.tieneComparador)
                         {
                             referencia += " - $" + dinero(s.precioMinimo);
@@ -3866,7 +4094,7 @@ bool GestorBaseDatos::generarCompraDehoy()
                     return true;
                 });
             }
-            catch (const std::exception& e)
+            catch (const exception& e)
             {
                 cout << "ERROR al confirmar la compra: " << e.what() << endl;
                 Consola::pausa();
@@ -3906,12 +4134,13 @@ void GestorBaseDatos::consultarComparador()
         return;
     }
 
-    Consola::limpiarPantalla();
-
     auto storage = crearStorageAlmacen();
 
-    cout << endl << "=========== CONSULTAR COMPARADOR ===========" << endl;
-    std::string ean;
+    Selector::pantallaSeccion(
+        "CONSULTAR COMPARADOR",
+        "Escriba el EAN a consultar | 0: cancelar");
+
+    string ean;
     if (!Entrada::leerEan("EAN (0 para cancelar): ", ean, true))
     {
         cout << "Sin entrada." << endl;
@@ -3922,7 +4151,7 @@ void GestorBaseDatos::consultarComparador()
     Productos producto;
     bool tieneProducto = buscarProductoPorEan(ean, producto);
 
-    std::vector<std::string> eanes;
+    vector<string> eanes;
     if (tieneProducto)
     {
         auto eanesProducto = storage.get_all<EanProductos>(
@@ -3940,7 +4169,6 @@ void GestorBaseDatos::consultarComparador()
     auto comparador = storage.get_all<Comparador>(
         order_by(&Comparador::getMejorPrecio));
 
-    Consola::pantallaTitulo("CONSULTAR COMPARADOR");
     if (tieneProducto)
     {
         cout << " Producto: " << producto.getNombreProducto()
@@ -3993,7 +4221,6 @@ void GestorBaseDatos::consultarComparador()
     Consola::pausa();
 }
 
-
 void GestorBaseDatos::compraHoyHistorial()
 {
     auto storage = crearStorageAlmacen();
@@ -4044,9 +4271,9 @@ void GestorBaseDatos::compraHoyHistorial()
     Consola::pausa();
 }
 
-bool GestorBaseDatos::compararEan(std::string eanAcomparar)
+bool GestorBaseDatos::compararEan(string eanAcomparar)
 {
-    std::string eanNormalizado;
+    string eanNormalizado;
     if (!Entrada::parseEan(eanAcomparar, eanNormalizado))
     {
         cout << "EAN invalido: debe tener entre 8 y 14 digitos y solo puede contener numeros." << endl;
@@ -4090,9 +4317,9 @@ bool GestorBaseDatos::compararEan(std::string eanAcomparar)
     return true;
 }
 
-bool GestorBaseDatos::registrarEanPendiente(const std::string& ean, const std::string& origen)
+bool GestorBaseDatos::registrarEanPendiente(const string& ean, const string& origen)
 {
-    std::string eanNormalizado;
+    string eanNormalizado;
     if (!Entrada::parseEan(ean, eanNormalizado))
     {
         cout << "EAN invalido: debe tener entre 8 y 14 digitos y solo puede contener numeros." << endl;
@@ -4110,7 +4337,7 @@ bool GestorBaseDatos::registrarEanPendiente(const std::string& ean, const std::s
     }
 
     ClaseUsuarios usuario = ClaseUsuarios::getUsuarioLogeado();
-    std::string usuarioNombre = usuario.getNombreUsuario() + " " + usuario.getApellidoUsuario();
+    string usuarioNombre = usuario.getNombreUsuario() + " " + usuario.getApellidoUsuario();
 
     try
     {
@@ -4150,7 +4377,7 @@ bool GestorBaseDatos::registrarEanPendiente(const std::string& ean, const std::s
         cout << "EAN " << eanNormalizado << " reabierto en pendientes." << endl;
         return true;
     }
-    catch (const std::exception& e)
+    catch (const exception& e)
     {
         cout << "ERROR al guardar el EAN pendiente: " << e.what() << endl;
         return false;
@@ -4163,36 +4390,36 @@ int GestorBaseDatos::contarEanPendientes()
     {
         auto storage = crearStorageAlmacen();
         return static_cast<int>(storage.count<EanPendienteORM>(
-            where(c(&EanPendienteORM::estado) == std::string("PENDIENTE"))));
+            where(c(&EanPendienteORM::estado) == string("PENDIENTE"))));
     }
-    catch (const std::exception&)
+    catch (const exception&)
     {
         return 0;
     }
 }
 
-std::vector<std::pair<int, std::string>> GestorBaseDatos::listarEanPendientes()
+vector<pair<int, string>> GestorBaseDatos::listarEanPendientes()
 {
-    std::vector<std::pair<int, std::string>> lista;
+    vector<pair<int, string>> lista;
 
     try
     {
         auto storage = crearStorageAlmacen();
         auto pendientes = storage.get_all<EanPendienteORM>(
-            where(c(&EanPendienteORM::estado) == std::string("PENDIENTE")),
+            where(c(&EanPendienteORM::estado) == string("PENDIENTE")),
             order_by(&EanPendienteORM::idPendiente));
 
         for (auto& pendiente : pendientes)
         {
-            std::ostringstream texto;
+            ostringstream texto;
             texto << pendiente.ean
                   << " | " << pendiente.fechaHora
                   << " | " << (pendiente.usuario.empty() ? "-" : pendiente.usuario)
                   << " | " << (pendiente.origen.empty() ? "-" : pendiente.origen);
-            lista.push_back(std::make_pair(pendiente.idPendiente, texto.str()));
+            lista.push_back(make_pair(pendiente.idPendiente, texto.str()));
         }
     }
-    catch (const std::exception& e)
+    catch (const exception& e)
     {
         cout << "ERROR al listar EAN pendientes: " << e.what() << endl;
     }
@@ -4200,7 +4427,7 @@ std::vector<std::pair<int, std::string>> GestorBaseDatos::listarEanPendientes()
     return lista;
 }
 
-bool GestorBaseDatos::obtenerEanPendiente(int idPendiente, std::string& ean)
+bool GestorBaseDatos::obtenerEanPendiente(int idPendiente, string& ean)
 {
     if (idPendiente <= 0)
     {
@@ -4220,15 +4447,15 @@ bool GestorBaseDatos::obtenerEanPendiente(int idPendiente, std::string& ean)
         ean = pendientes.front().ean;
         return true;
     }
-    catch (const std::exception&)
+    catch (const exception&)
     {
         return false;
     }
 }
 
-bool GestorBaseDatos::marcarEanPendienteProcesado(const std::string& ean, int idProducto)
+bool GestorBaseDatos::marcarEanPendienteProcesado(const string& ean, int idProducto)
 {
-    std::string eanNormalizado;
+    string eanNormalizado;
     if (!Entrada::parseEan(ean, eanNormalizado))
     {
         return false;
@@ -4253,13 +4480,13 @@ bool GestorBaseDatos::marcarEanPendienteProcesado(const std::string& ean, int id
         storage.update(pendiente);
         return true;
     }
-    catch (const std::exception&)
+    catch (const exception&)
     {
         return false;
     }
 }
 
-bool GestorBaseDatos::marcarEanPendienteDescartado(int idPendiente, const std::string& observacion)
+bool GestorBaseDatos::marcarEanPendienteDescartado(int idPendiente, const string& observacion)
 {
     if (idPendiente <= 0)
     {
@@ -4285,13 +4512,13 @@ bool GestorBaseDatos::marcarEanPendienteDescartado(int idPendiente, const std::s
         storage.update(pendiente);
         return true;
     }
-    catch (const std::exception&)
+    catch (const exception&)
     {
         return false;
     }
 }
-
-bool GestorBaseDatos::AgregarEanAProducto(int idProducto, const std::string& eanNuevo)
+ 
+bool GestorBaseDatos::AgregarEanAProducto(int idProducto, const string& eanNuevo)
 {
     ClaseUsuarios usuarioActual = ClaseUsuarios::getUsuarioLogeado();
     if (usuarioActual.getRolUsuario() != "ADMINISTRADOR")
@@ -4301,7 +4528,7 @@ bool GestorBaseDatos::AgregarEanAProducto(int idProducto, const std::string& ean
         return false;
     }
 
-    std::string eanNormalizado;
+    string eanNormalizado;
     if (!Entrada::parseEan(eanNuevo, eanNormalizado))
     {
         cout << "El EAN debe tener entre 8 y 14 digitos y solo puede contener numeros." << endl;
@@ -4364,7 +4591,7 @@ bool GestorBaseDatos::AgregarEanAProducto(int idProducto, const std::string& ean
     {
         storage.insert(nuevo);
     }
-    catch (const std::exception& e)
+    catch (const exception& e)
     {
         cout << "ERROR al guardar el EAN: " << e.what() << endl;
         Consola::pausa();
@@ -4386,7 +4613,7 @@ bool GestorBaseDatos::AgregarEanAProducto(int idProducto, const std::string& ean
     return true;
 }
 
-bool GestorBaseDatos::AgregarEanAProductoConSeleccion(const std::string& eanNuevo)
+bool GestorBaseDatos::AgregarEanAProductoConSeleccion(const string& eanNuevo)
 {
     ClaseUsuarios usuarioActual = ClaseUsuarios::getUsuarioLogeado();
     if (usuarioActual.getRolUsuario() != "ADMINISTRADOR")
@@ -4396,7 +4623,7 @@ bool GestorBaseDatos::AgregarEanAProductoConSeleccion(const std::string& eanNuev
         return false;
     }
 
-    std::string eanNormalizado;
+    string eanNormalizado;
     if (!Entrada::parseEan(eanNuevo, eanNormalizado))
     {
         cout << "El EAN debe tener entre 8 y 14 digitos y solo puede contener numeros." << endl;
@@ -4452,10 +4679,10 @@ bool GestorBaseDatos::AgregarEanAProductoConSeleccion(const std::string& eanNuev
         return false;
     }
 
-    std::vector<std::pair<int, std::string>> listaProductos;
+    vector<pair<int, string>> listaProductos;
     for (auto& prod : productos)
     {
-        std::ostringstream texto;
+        ostringstream texto;
         texto << prod.getNombreProducto()
               << " | Precio: $" << dinero(prod.getPrecio())
               << " | Stock: " << prod.getStockActual();
@@ -4463,7 +4690,7 @@ bool GestorBaseDatos::AgregarEanAProductoConSeleccion(const std::string& eanNuev
         {
             texto << " | REVISAR STOCK";
         }
-        listaProductos.push_back(std::make_pair(prod.getIdProducto(), texto.str()));
+        listaProductos.push_back(make_pair(prod.getIdProducto(), texto.str()));
     }
 
     int idProducto = Selector::elegirDeLista(
@@ -4476,7 +4703,7 @@ bool GestorBaseDatos::AgregarEanAProductoConSeleccion(const std::string& eanNuev
         return false;
     }
 
-    std::string nombreProducto = "";
+    string nombreProducto = "";
     for (auto& prod : productos)
     {
         if (prod.getIdProducto() == idProducto)
@@ -4506,9 +4733,9 @@ void GestorBaseDatos::AgregarEanAProductoDesdeMenu()
         return;
     }
 
-    Consola::pantallaTitulo("AGREGAR EAN A PRODUCTO EXISTENTE");
+    Selector::pantallaSeccion("AGREGAR EAN A PRODUCTO EXISTENTE", "Escriba el EAN nuevo | 0: cancelar");
 
-    std::string eanNuevo;
+    string eanNuevo;
     if (!Entrada::leerEan("EAN nuevo (0 para cancelar): ", eanNuevo, true))
     {
         cout << "Sin entrada. Operacion cancelada." << endl;
@@ -4522,7 +4749,7 @@ void GestorBaseDatos::AgregarEanAProductoDesdeMenu()
 void GestorBaseDatos::ingresoStockManual()
 {
     ClaseUsuarios usuarioActual = ClaseUsuarios::getUsuarioLogeado();
-
+    
     if (usuarioActual.getRolUsuario() != "ADMINISTRADOR" &&
         usuarioActual.getRolUsuario() != "LOGISTICA")
     {
@@ -4537,7 +4764,7 @@ void GestorBaseDatos::ingresoStockManual()
 
     auto storage = crearStorageAlmacen();
 
-    Consola::pantallaTitulo("INGRESO DE STOCK");
+    Selector::pantallaSeccion("INGRESO DE STOCK", "Escriba el EAN y la cantidad recibida | 0: cancelar");
 
     string eanLeido;
     if (!Entrada::leerEan("EAN del producto (0 para cancelar): ", eanLeido, true))
@@ -4617,7 +4844,7 @@ void GestorBaseDatos::ingresoStockManual()
             return true;
         });
     }
-    catch (const std::exception& e)
+    catch (const exception& e)
     {
         cout << "ERROR al registrar el ingreso: " << e.what() << endl;
         Consola::pausa();
@@ -4631,4 +4858,6 @@ void GestorBaseDatos::ingresoStockManual()
     cout << " Movimiento    : INGRESO / INGRESO MANUAL" << endl;
     Consola::pausa();
 }
+
+
 

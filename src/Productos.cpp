@@ -69,12 +69,12 @@ void Productos::setVariantes(string variantes) {
     _variantes = variantes;
 }
 
-void Productos::setCaracteristicas(std::string caracteristicas)
+void Productos::setCaracteristicas(string caracteristicas)
 {
     _caracteristicas = caracteristicas;
 }
 
-void Productos::setEnvase(std::string envase)
+void Productos::setEnvase(string envase)
 {
     _envase = envase;
 }
@@ -83,7 +83,7 @@ void Productos::setContenido(string contenido) {
     _contenidoXunidad = contenido;
 }
 
-void Productos::setUnidad(std::string unidad)
+void Productos::setUnidad(string unidad)
 {
     _unidad = unidad;
 }
@@ -116,7 +116,7 @@ void Productos::setIdSubcategoria(int idSubcategoria) {
     _idSubcategoria = idSubcategoria;
 }
 
-void Productos::setObservacion(std::string observacion)
+void Productos::setObservacion(string observacion)
 {
     _observacion = observacion;
 }
@@ -148,12 +148,12 @@ string Productos::getVariantes() const {
     return _variantes;
 }
 
-std::string Productos::getCaracteristicas() const
+string Productos::getCaracteristicas() const
 {
     return _caracteristicas;
 }
 
-std::string Productos::getEnvase() const
+string Productos::getEnvase() const
 {
     return _envase;
 }
@@ -162,7 +162,7 @@ string Productos::getContenido() const {
     return _contenidoXunidad;
 }
 
-std::string Productos::getUnidad() const
+string Productos::getUnidad() const
 {
     return _unidad;
 }
@@ -195,7 +195,7 @@ int Productos::getIdSubcategoria() const {
     return _idSubcategoria;
 }
 
-std::string Productos::getObservacion() const
+string Productos::getObservacion() const
 {
     return _observacion;
 }
@@ -242,10 +242,10 @@ void Productos::altaProducto()
     GestorBaseDatos bd;
 
     const int pendientes = bd.contarEanPendientes();
-    std::string etiquetaPendientes = "Ver EAN pendientes";
+    string etiquetaPendientes = "Ver EAN pendientes";
     if (pendientes > 0)
     {
-        etiquetaPendientes += " (" + std::to_string(pendientes) + ")";
+        etiquetaPendientes += " (" + to_string(pendientes) + ")";
     }
 
     int opcion = Selector::elegirOpcion("Alta de producto",
@@ -265,7 +265,7 @@ void Productos::altaProducto()
     }
 }
 
-void Productos::formularioAlta(const std::string& eanInicial, bool preguntarEsAdicional)
+void Productos::formularioAlta(const string& eanInicial, bool preguntarEsAdicional)
 {
     ClaseUsuarios usuarioActual = ClaseUsuarios::getUsuarioLogeado();
     if (usuarioActual.getRolUsuario() != "ADMINISTRADOR")
@@ -275,7 +275,7 @@ void Productos::formularioAlta(const std::string& eanInicial, bool preguntarEsAd
         return;
     }
 
-    Consola::pantallaTitulo("ALTA DE PRODUCTO");
+    Selector::pantallaSeccion("ALTA DE PRODUCTO", "Complete la ficha del producto | 0: cancelar");
 
     GestorBaseDatos bd;
 
@@ -355,7 +355,7 @@ void Productos::formularioAlta(const std::string& eanInicial, bool preguntarEsAd
         return;
     }
 
-    Consola::pantallaTitulo("ALTA DE PRODUCTO COMPLETADA");
+    Selector::pantallaSeccion("ALTA DE PRODUCTO COMPLETADA", "Revise los datos del producto");
     cout << " ID de producto : " << _idProducto << endl;
     cout << " EAN            : " << eanPrincipal << endl;
     cout << " Producto       : " << _Nombreproducto << endl;
@@ -396,7 +396,7 @@ void Productos::procesarEanPendientes()
             return;
         }
 
-        std::string ean;
+        string ean;
         if (!bd.obtenerEanPendiente(idPendiente, ean))
         {
             cout << "No se pudo leer el EAN pendiente." << endl;
@@ -427,7 +427,7 @@ void Productos::procesarEanPendientes()
         }
         else if (accion == 3)
         {
-            std::string observacion;
+            string observacion;
             Entrada::leerTextoLibre("Motivo/observacion (Enter = sin observacion): ", observacion, false, "");
 
             if (bd.marcarEanPendienteDescartado(idPendiente, observacion))

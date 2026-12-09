@@ -1,22 +1,90 @@
 #include "../include/Menus.h"
-#include "Ventas.h"
-#include "../include/Categorias.h"
-#include "../include/subCategoria.h"
-#include "../include/BasedeAlmacen.h"
 #include "../include/GestorBaseDatos.h"
 #include "../include/Productos.h"
 #include "../include/ClaseUsuarios.h"
 #include "../include/Selector.h"
 #include "../include/Consola.h"
-#include "../include/MovimientoStock.h"
-#include "windows.h"
+#include "../include/Entrada.h"
 #include <iostream>
+#include <map>
+#include <vector>
 using namespace std;
+
+namespace
+{
+    struct MenuConAcciones
+    {
+        vector<pair<int, string>> visibles;
+        map<int, int> acciones;
+        int numero = 1;
+
+        void agregar(int accion, const string& texto)
+        {
+            visibles.push_back(make_pair(numero, texto));
+            acciones[numero] = accion;
+            numero++;
+        }
+
+        int accionDe(int numeroElegido) const
+        {
+            if (numeroElegido == 0)
+            {
+                return 0;
+            }
+
+            map<int, int>::const_iterator encontrado = acciones.find(numeroElegido);
+            if (encontrado == acciones.end())
+            {
+                return -1;
+            }
+
+            return encontrado->second;
+        }
+    };
+}
+
+void Menus::MenuVentas()
+{
+    ClaseUsuarios usuario = ClaseUsuarios::getUsuarioLogeado();
+    const string rol = usuario.getRolUsuario();
+
+    if (rol != "ADMINISTRADOR" && rol != "VENDEDOR")
+    {
+        return;
+    }
+
+    GestorBaseDatos bd;
+
+    while (true)
+    {
+        int opcion = Selector::elegirOpcion(
+            "Ventas",
+            {
+                {1, "Venta individual"},
+                {2, "Venta multiple"},
+                {0, "Volver"}
+            });
+
+        if (opcion == Selector::CANCELADO || opcion == 0)
+        {
+            return;
+        }
+
+        if (opcion == 1)
+        {
+            bd.venderProducto();
+        }
+        else if (opcion == 2)
+        {
+            bd.venderProductoCarrito();
+        }
+    }
+}
 
 void Menus::MenuModificaciones()
 {
     ClaseUsuarios usuario = ClaseUsuarios::getUsuarioLogeado();
-    const std::string rol = usuario.getRolUsuario();
+    const string rol = usuario.getRolUsuario();
     const bool esAdmin = (rol == "ADMINISTRADOR");
     const bool esLogistica = (rol == "LOGISTICA");
 
@@ -29,27 +97,29 @@ void Menus::MenuModificaciones()
 
     while (true)
     {
-        std::vector<std::pair<int, std::string>> opciones;
+        MenuConAcciones menu;
 
         if (esAdmin)
         {
-            opciones.push_back({1, "Modificar categorias"});
-            opciones.push_back({2, "Modificar subcategorias"});
+            menu.agregar(1, "Modificar categorias");
+            menu.agregar(2, "Modificar subcategorias");
         }
 
         if (esAdmin || esLogistica)
         {
-            opciones.push_back({3, "Modificar stock"});
+            menu.agregar(3, "Modificar stock");
         }
 
-        opciones.push_back({0, "Volver"});
+        menu.visibles.push_back({0, "Volver"});
 
-        int opcion = Selector::elegirOpcion("Modificaciones", opciones);
+        int numeroElegido = Selector::elegirOpcion("Modificaciones", menu.visibles);
 
-        if (opcion == Selector::CANCELADO || opcion == 0)
+        if (numeroElegido == Selector::CANCELADO || numeroElegido == 0)
         {
             return;
         }
+
+        int opcion = menu.accionDe(numeroElegido);
 
         if (opcion == 1)
         {
@@ -69,7 +139,7 @@ void Menus::MenuModificaciones()
 void Menus::MenuHistorial()
 {
     ClaseUsuarios usuario = ClaseUsuarios::getUsuarioLogeado();
-    const std::string rol = usuario.getRolUsuario();
+    const string rol = usuario.getRolUsuario();
     const bool esAdmin = (rol == "ADMINISTRADOR");
     const bool esVendedor = (rol == "VENDEDOR");
     const bool esLogistica = (rol == "LOGISTICA");
@@ -83,34 +153,36 @@ void Menus::MenuHistorial()
 
     while (true)
     {
-        std::vector<std::pair<int, std::string>> opciones;
+        MenuConAcciones menu;
 
         if (esAdmin || esVendedor)
         {
-            opciones.push_back({1, "Ver historial de ventas"});
-            opciones.push_back({2, "Ver ultima venta"});
-            opciones.push_back({3, "Ver ultimo detalle"});
-            opciones.push_back({4, "Ver ultimo pago"});
+            menu.agregar(1, "Ver historial de ventas");
+            menu.agregar(2, "Ver ultima venta");
+            menu.agregar(3, "Ver ultimo detalle");
+            menu.agregar(4, "Ver ultimo pago");
         }
 
         if (esAdmin)
         {
-            opciones.push_back({5, "Historial de compras"});
+            menu.agregar(5, "Ver historial de compras");
         }
 
         if (esAdmin || esLogistica)
         {
-            opciones.push_back({6, "Movimientos de stock"});
+            menu.agregar(6, "Ver movimientos de stock");
         }
 
-        opciones.push_back({0, "Volver"});
+        menu.visibles.push_back({0, "Volver"});
 
-        int opcion = Selector::elegirOpcion("Historial", opciones);
+        int numeroElegido = Selector::elegirOpcion("Historiales", menu.visibles);
 
-        if (opcion == Selector::CANCELADO || opcion == 0)
+        if (numeroElegido == Selector::CANCELADO || numeroElegido == 0)
         {
             return;
         }
+
+        int opcion = menu.accionDe(numeroElegido);
 
         if (opcion == 1)
         {
@@ -141,16 +213,11 @@ void Menus::MenuHistorial()
 
 void Menus::Menugeneral()
 {   
-    
+    Selector::pruebaPantalla();
     bool condicion = false;
-    Ventas venta;
-    BasedeAlmacen almacen;
-    Categorias cat;
     Productos productin;
-    subCategoria subCat;
     GestorBaseDatos bd;
     ClaseUsuarios altaUser;
-    MovimientoStock movimiento;
 
     ClaseUsuarios usuarioLogeado = bd.validarUsuario();
 
@@ -165,71 +232,73 @@ void Menus::Menugeneral()
 
     do
     {
-        const std::string rol = usuarioLogeado.getRolUsuario();
+        const string rol = usuarioLogeado.getRolUsuario();
         const bool esAdmin = (rol == "ADMINISTRADOR");
         const bool esVendedor = (rol == "VENDEDOR");
         const bool esLogistica = (rol == "LOGISTICA");
 
-        std::vector<std::pair<int, std::string>> opcionesDelMenu;
+        MenuConAcciones menu;
 
         if (esAdmin)
         {
-            opcionesDelMenu.push_back({1, "Alta de usuario"});
+            menu.agregar(1, "Alta de usuario");
+
+            const int eanPendientes = bd.contarEanPendientes();
+            string etiquetaAlta = "Alta de producto";
+            if (eanPendientes > 0)
+            {
+                etiquetaAlta += " (" + to_string(eanPendientes) + " EAN pendiente(s))";
+            }
+            menu.agregar(11, etiquetaAlta);
         }
 
-        opcionesDelMenu.push_back({2, "Mostrar Almacen"});
-        opcionesDelMenu.push_back({3, "Leer producto"});
+        menu.agregar(2, "Mostrar Almacen");
+        menu.agregar(3, "Leer producto");
+        menu.agregar(5, "Buscar producto por EAN");
 
         if (esAdmin || esVendedor)
         {
-            opcionesDelMenu.push_back({4, "Vender producto"});
-            opcionesDelMenu.push_back({5, "Vender con carrito"});
+            menu.agregar(4, "Ventas");
         }
 
         if (esAdmin || esLogistica)
         {
-            opcionesDelMenu.push_back({6, "Modificaciones"});
+            menu.agregar(6, "Modificaciones");
         }
 
         if (esAdmin || esVendedor || esLogistica)
         {
-            opcionesDelMenu.push_back({7, "Historial"});
+            menu.agregar(7, "Historial");
         }
 
         if (esAdmin || esLogistica)
         {
-            opcionesDelMenu.push_back({10, "Ingreso de stock por EAN"});
+            menu.agregar(10, "Ingreso de stock por EAN");
         }
 
         if (esAdmin)
         {
-            const int eanPendientes = bd.contarEanPendientes();
-            std::string etiquetaAlta = "Alta de producto";
-            if (eanPendientes > 0)
-            {
-                etiquetaAlta += " (" + std::to_string(eanPendientes) + " EAN pendiente(s))";
-            }
-            opcionesDelMenu.push_back({11, etiquetaAlta});
-
-            opcionesDelMenu.push_back({12, "Agregar EAN a producto existente"});
-            opcionesDelMenu.push_back({14, "Consultar Comparador"});
-            opcionesDelMenu.push_back({15, "Eliminar producto"});
+            menu.agregar(12, "Agregar EAN a producto existente");
+            menu.agregar(14, "Consultar precio en el comparador");
+            menu.agregar(15, "Eliminar producto");
 
             if (bd.consultarStock())
             {
-                opcionesDelMenu.push_back({16, "Comprar hoy (stock bajo)"});
+                menu.agregar(16, "Comprar hoy (stock bajo)");
             }
         }
 
-        opcionesDelMenu.push_back({0, "Salir del programa"});
-        int opciones = Selector::elegirOpcion("Menu General", opcionesDelMenu);
+        menu.visibles.push_back({0, "Salir del programa"});
+        int numeroElegido = Selector::elegirOpcion("Menu General", menu.visibles);
 
-        if (opciones == Selector::CANCELADO)
+        if (numeroElegido == Selector::CANCELADO)
         {
   
             condicion = true;
             break;
         }
+
+        int opciones = menu.accionDe(numeroElegido);
 
         switch (opciones)
         {
@@ -242,11 +311,21 @@ void Menus::Menugeneral()
         case 3:
             productin.lecturaProducto();
             break;
-        case 4:
-            bd.venderProducto();
-            break;
         case 5:
-            bd.venderProductoCarrito();
+        {
+            Selector::pantallaSeccion(
+                "BUSCAR PRODUCTO POR EAN",
+                "Escriba el EAN a buscar | 0: cancelar");
+
+            string eanBuscado;
+            if (Entrada::leerEan("EAN a buscar (0 para cancelar): ", eanBuscado, true))
+            {
+                bd.buscarPorProducto(eanBuscado.c_str());
+            }
+            break;
+        }
+        case 4:
+            MenuVentas();
             break;
         case 6:
             MenuModificaciones();
@@ -283,7 +362,9 @@ void Menus::Menugeneral()
 
             Consola::limpiarPantalla();
             cout << "SALIENDO DEL PROGRAMA:" << endl;
+            Selector::establecerMenuRapido(false);
             Consola::pausa();
+            Selector::establecerMenuRapido(true);
             condicion = true;
             break;
         default:

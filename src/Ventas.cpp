@@ -4,6 +4,7 @@
 #include "../include/Consola.h"
 #include "../include/Entrada.h"
 #include "../include/Formato.h"
+#include "../include/Selector.h"
 #include <cmath>
 #include <ctime>
 #include <iostream>
@@ -239,7 +240,7 @@ void Ventas::registrarPagoCliente()
     _diferenciaDePago = redondearCentavos(_totalPagado - _totalVenta);
 }
 
-void Ventas::anular(const std::string& usuario, const std::string& motivo)
+void Ventas::anular(const string& usuario, const string& motivo)
 {
     _estadoVenta = false;
     _anuladaPor = usuario;
@@ -262,7 +263,7 @@ void Ventas::anular(const std::string& usuario, const std::string& motivo)
         _fechaHoraAnulacion = "";
     }
 
-    std::string observacion;
+    string observacion;
     if (Entrada::leerTextoLibre("Observacion: ", observacion, false, ""))
     {
         _observacion = observacion;
@@ -271,7 +272,7 @@ void Ventas::anular(const std::string& usuario, const std::string& motivo)
 
 void Ventas::mostrarTicket(const Productos& producto, int cantidad)
 {
-    Consola::pantallaTitulo("TICKET DE VENTA");
+    Selector::pantallaSeccion("TICKET DE VENTA", "Revise el detalle de la venta");
     if (_idVenta > 0)
     {
         cout << " ID de venta : " << _idVenta << endl;

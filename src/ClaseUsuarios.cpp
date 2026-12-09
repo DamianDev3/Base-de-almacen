@@ -122,7 +122,7 @@ void ClaseUsuarios::cargaDeUsuario()
         _rolUsuario = "VENDEDOR";
     }
 
-    Consola::pantallaTitulo("ALTA DE USUARIO", "Rol: " + _rolUsuario);
+    Selector::pantallaSeccion("ALTA DE USUARIO", "Rol: " + _rolUsuario);
 
     if (!Entrada::leerNombrePersona("Nombre del usuario: ", _nombreUsuario))
     {

@@ -28,7 +28,7 @@ void EanProductos::setIdEanProduct(int ideanProduct)
     _idEanProduct = ideanProduct;
 }
 
-void EanProductos::setEanProductos(std::string eanProductos)
+void EanProductos::setEanProductos(string eanProductos)
 {
     _eanProductos = eanProductos;
 }
@@ -53,7 +53,7 @@ int EanProductos::getIdEanProduct() const
 return _idEanProduct;
 }
 
-std::string EanProductos::getEanProductos() const
+string EanProductos::getEanProductos() const
 {
 return _eanProductos;
 }
@@ -75,14 +75,15 @@ return _esAdicional;
 
 void EanProductos::validacionDeEan(string eanEnvaido)
 {
-GestorBaseDatos datos;
+    (void)eanEnvaido;
 
-if(!datos.conectar("almacen.db"))
-{
-    cout << "No se pudo conectar a la base de datos:" <<endl;
-    return; 
-}
+    GestorBaseDatos datos;
 
+    if(!datos.conectar("db/Almacen.db"))
+    {
+        cout << "No se pudo conectar a la base de datos:" <<endl;
+        return;
+    }
 }
 
 

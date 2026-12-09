@@ -11,10 +11,12 @@
 #include <sstream>
 #include <string>
 #include <vector>
+#include <conio.h>
+using namespace std;
 
 namespace
 {
-    bool convertirAAncho(const std::string& texto, std::wstring& salida)
+    bool convertirAAncho(const string& texto, wstring& salida)
     {
         salida.clear();
         if (texto.empty())
@@ -52,7 +54,7 @@ namespace
         return GetStringTypeW(CT_CTYPE1, &caracter, 1, &tipo) != 0;
     }
 
-    bool esSoloDigitos(const std::string& texto)
+    bool esSoloDigitos(const string& texto)
     {
         if (texto.empty())
         {
@@ -70,20 +72,20 @@ namespace
         return true;
     }
 
-    std::string formatearNumero(double valor)
+    string formatearNumero(double valor)
     {
-        std::ostringstream salida;
-        salida << std::fixed << std::setprecision(2) << valor;
+        ostringstream salida;
+        salida << fixed << setprecision(2) << valor;
         return salida.str();
     }
 }
 
 namespace Entrada
 {
-    std::string recortar(const std::string& texto)
+    string recortar(const string& texto)
     {
         size_t inicio = texto.find_first_not_of(" \t\r\n");
-        if (inicio == std::string::npos)
+        if (inicio == string::npos)
         {
             return "";
         }
@@ -92,9 +94,9 @@ namespace Entrada
         return texto.substr(inicio, fin - inicio + 1);
     }
 
-    bool parseEntero(const std::string& texto, int& valor)
+    bool parseEntero(const string& texto, int& valor)
     {
-        std::string limpio = recortar(texto);
+        string limpio = recortar(texto);
         if (!esSoloDigitos(limpio))
         {
             return false;
@@ -103,7 +105,7 @@ namespace Entrada
         try
         {
             size_t consumido = 0;
-            long long numero = std::stoll(limpio, &consumido);
+            long long numero = stoll(limpio, &consumido);
             if (consumido != limpio.size())
             {
                 return false;
@@ -122,9 +124,9 @@ namespace Entrada
         }
     }
 
-    bool parseDecimal(const std::string& texto, double& valor)
+    bool parseDecimal(const string& texto, double& valor)
     {
-        std::string limpio = recortar(texto);
+        string limpio = recortar(texto);
         if (limpio.empty())
         {
             return false;
@@ -148,7 +150,7 @@ namespace Entrada
             }
         }
 
-        std::string normalizado;
+        string normalizado;
 
         if (puntos > 0 && comas > 0)
         {
@@ -192,13 +194,13 @@ namespace Entrada
 
             if (cantidad > 1)
             {
-                std::vector<std::string> grupos;
+                vector<string> grupos;
                 size_t inicio = 0;
 
                 while (true)
                 {
                     size_t posicion = limpio.find(separador, inicio);
-                    if (posicion == std::string::npos)
+                    if (posicion == string::npos)
                     {
                         grupos.push_back(limpio.substr(inicio));
                         break;
@@ -283,7 +285,7 @@ namespace Entrada
         try
         {
             size_t consumido = 0;
-            double numero = std::stod(normalizado, &consumido);
+            double numero = stod(normalizado, &consumido);
             if (consumido != normalizado.size() || !std::isfinite(numero))
             {
                 return false;
@@ -298,9 +300,9 @@ namespace Entrada
         }
     }
 
-    bool parseEan(const std::string& texto, std::string& ean)
+    bool parseEan(const string& texto, string& ean)
     {
-        std::string limpio = recortar(texto);
+        string limpio = recortar(texto);
         if (limpio.size() < 8 || limpio.size() > 14)
         {
             return false;
@@ -318,15 +320,15 @@ namespace Entrada
         return true;
     }
 
-    bool esNombrePersonaValido(const std::string& texto)
+    bool esNombrePersonaValido(const string& texto)
     {
-        std::string limpio = recortar(texto);
+        string limpio = recortar(texto);
         if (limpio.empty())
         {
             return false;
         }
 
-        std::wstring ancho;
+        wstring ancho;
         if (!convertirAAncho(limpio, ancho))
         {
             return false;
@@ -361,15 +363,15 @@ namespace Entrada
         return tieneLetra;
     }
 
-    bool esNombreCatalogoValido(const std::string& texto)
+    bool esNombreCatalogoValido(const string& texto)
     {
-        std::string limpio = recortar(texto);
+        string limpio = recortar(texto);
         if (limpio.empty())
         {
             return false;
         }
 
-        std::wstring ancho;
+        wstring ancho;
         if (!convertirAAncho(limpio, ancho))
         {
             return false;
@@ -404,14 +406,14 @@ namespace Entrada
         return tieneLetra;
     }
 
-    bool esTextoLibreValido(const std::string& texto)
+    bool esTextoLibreValido(const string& texto)
     {
         if (texto.empty())
         {
             return true;
         }
 
-        std::wstring ancho;
+        wstring ancho;
         if (!convertirAAncho(texto, ancho))
         {
             return false;
@@ -433,21 +435,21 @@ namespace Entrada
         return true;
     }
 
-    bool leerNombrePersona(const std::string& mensaje, std::string& valor, bool permitirCeroCancelar)
+    bool leerNombrePersona(const string& mensaje, string& valor, bool permitirCeroCancelar)
     {
         while (true)
         {
             Consola::prepararEntrada();
-            std::cout << mensaje;
-            std::cout.flush();
+            cout << mensaje;
+            cout.flush();
 
-            std::string linea;
-            if (!std::getline(std::cin, linea))
+            string linea;
+            if (!getline(cin, linea))
             {
                 return false;
             }
 
-            std::string limpio = recortar(linea);
+            string limpio = recortar(linea);
             if (permitirCeroCancelar && limpio == "0")
             {
                 return false;
@@ -455,13 +457,13 @@ namespace Entrada
 
             if (limpio.empty())
             {
-                std::cout << "Este campo no puede quedar vacio." << std::endl;
+                cout << "Este campo no puede quedar vacio." << endl;
                 continue;
             }
 
             if (!esNombrePersonaValido(limpio))
             {
-                std::cout << "El nombre solo puede tener letras, espacios, apostrofes, guiones y puntos (sin numeros)." << std::endl;
+                cout << "El nombre solo puede tener letras, espacios, apostrofes, guiones y puntos (sin numeros)." << endl;
                 continue;
             }
 
@@ -470,30 +472,30 @@ namespace Entrada
         }
     }
 
-    bool leerNombreCatalogo(const std::string& mensaje, std::string& valor)
+    bool leerNombreCatalogo(const string& mensaje, string& valor)
     {
         while (true)
         {
             Consola::prepararEntrada();
-            std::cout << mensaje;
-            std::cout.flush();
+            cout << mensaje;
+            cout.flush();
 
-            std::string linea;
-            if (!std::getline(std::cin, linea))
+            string linea;
+            if (!getline(cin, linea))
             {
                 return false;
             }
 
-            std::string limpio = recortar(linea);
+            string limpio = recortar(linea);
             if (limpio.empty())
             {
-                std::cout << "Este campo no puede quedar vacio." << std::endl;
+                cout << "Este campo no puede quedar vacio." << endl;
                 continue;
             }
 
             if (!esNombreCatalogoValido(limpio))
             {
-                std::cout << "El nombre solo puede tener letras, espacios y signos de puntuacion (sin numeros)." << std::endl;
+                cout << "El nombre solo puede tener letras, espacios y signos de puntuacion (sin numeros)." << endl;
                 continue;
             }
 
@@ -502,21 +504,21 @@ namespace Entrada
         }
     }
 
-    bool leerTextoLibre(const std::string& mensaje, std::string& valor, bool obligatorio, const std::string& porDefecto, bool permitirCeroCancelar)
+    bool leerTextoLibre(const string& mensaje, string& valor, bool obligatorio, const string& porDefecto, bool permitirCeroCancelar)
     {
         while (true)
         {
             Consola::prepararEntrada();
-            std::cout << mensaje;
-            std::cout.flush();
+            cout << mensaje;
+            cout.flush();
 
-            std::string linea;
-            if (!std::getline(std::cin, linea))
+            string linea;
+            if (!getline(cin, linea))
             {
                 return false;
             }
 
-            std::string limpio = recortar(linea);
+            string limpio = recortar(linea);
             if (permitirCeroCancelar && limpio == "0")
             {
                 return false;
@@ -526,7 +528,7 @@ namespace Entrada
             {
                 if (obligatorio)
                 {
-                    std::cout << "Este campo no puede quedar vacio." << std::endl;
+                    cout << "Este campo no puede quedar vacio." << endl;
                     continue;
                 }
 
@@ -536,7 +538,7 @@ namespace Entrada
 
             if (!esTextoLibreValido(limpio))
             {
-                std::cout << "El texto contiene caracteres no permitidos." << std::endl;
+                cout << "El texto contiene caracteres no permitidos." << endl;
                 continue;
             }
 
@@ -545,21 +547,21 @@ namespace Entrada
         }
     }
 
-    bool leerEntero(const std::string& mensaje, int& valor, int minimo, int maximo, bool permitirVacio)
+    bool leerEntero(const string& mensaje, int& valor, int minimo, int maximo, bool permitirVacio)
     {
         while (true)
         {
             Consola::prepararEntrada();
-            std::cout << mensaje;
-            std::cout.flush();
+            cout << mensaje;
+            cout.flush();
 
-            std::string linea;
-            if (!std::getline(std::cin, linea))
+            string linea;
+            if (!getline(cin, linea))
             {
                 return false;
             }
 
-            std::string limpio = recortar(linea);
+            string limpio = recortar(linea);
             if (limpio.empty() && permitirVacio)
             {
                 return true;
@@ -567,20 +569,20 @@ namespace Entrada
 
             if (limpio.empty())
             {
-                std::cout << "Ingrese un numero entero." << std::endl;
+                cout << "Ingrese un numero entero." << endl;
                 continue;
             }
 
             int numero = 0;
             if (!parseEntero(limpio, numero))
             {
-                std::cout << "Ingrese solo numeros enteros (sin letras ni decimales)." << std::endl;
+                cout << "Ingrese solo numeros enteros (sin letras ni decimales)." << endl;
                 continue;
             }
 
             if (numero < minimo || numero > maximo)
             {
-                std::cout << "El valor debe estar entre " << minimo << " y " << maximo << "." << std::endl;
+                cout << "El valor debe estar entre " << minimo << " y " << maximo << "." << endl;
                 continue;
             }
 
@@ -589,21 +591,21 @@ namespace Entrada
         }
     }
 
-    bool leerDecimal(const std::string& mensaje, double& valor, double minimo, double maximo, bool permitirVacio)
+    bool leerDecimal(const string& mensaje, double& valor, double minimo, double maximo, bool permitirVacio)
     {
         while (true)
         {
             Consola::prepararEntrada();
-            std::cout << mensaje;
-            std::cout.flush();
+            cout << mensaje;
+            cout.flush();
 
-            std::string linea;
-            if (!std::getline(std::cin, linea))
+            string linea;
+            if (!getline(cin, linea))
             {
                 return false;
             }
 
-            std::string limpio = recortar(linea);
+            string limpio = recortar(linea);
             if (limpio.empty() && permitirVacio)
             {
                 return true;
@@ -611,22 +613,22 @@ namespace Entrada
 
             if (limpio.empty())
             {
-                std::cout << "Ingrese un numero." << std::endl;
+                cout << "Ingrese un numero." << endl;
                 continue;
             }
 
             double numero = 0.0;
             if (!parseDecimal(limpio, numero))
             {
-                std::cout << "Ingrese un numero valido (puede usar coma o punto, hasta 2 decimales)." << std::endl;
+                cout << "Ingrese un numero valido (puede usar coma o punto, hasta 2 decimales)." << endl;
                 continue;
             }
 
             if (numero < minimo || numero > maximo)
             {
-                std::cout << "El valor debe estar entre "
+                cout << "El valor debe estar entre "
                           << formatearNumero(minimo) << " y "
-                          << formatearNumero(maximo) << "." << std::endl;
+                          << formatearNumero(maximo) << "." << endl;
                 continue;
             }
 
@@ -635,21 +637,21 @@ namespace Entrada
         }
     }
 
-    bool leerEan(const std::string& mensaje, std::string& ean, bool permitirCeroCancelar)
+    bool leerEan(const string& mensaje, string& ean, bool permitirCeroCancelar)
     {
         while (true)
         {
             Consola::prepararEntrada();
-            std::cout << mensaje;
-            std::cout.flush();
+            cout << mensaje;
+            cout.flush();
 
-            std::string linea;
-            if (!std::getline(std::cin, linea))
+            string linea;
+            if (!getline(cin, linea))
             {
                 return false;
             }
 
-            std::string limpio = recortar(linea);
+            string limpio = recortar(linea);
             if (permitirCeroCancelar && limpio == "0")
             {
                 return false;
@@ -657,14 +659,14 @@ namespace Entrada
 
             if (limpio.empty())
             {
-                std::cout << "El EAN no puede quedar vacio." << std::endl;
+                cout << "El EAN no puede quedar vacio." << endl;
                 continue;
             }
 
-            std::string normalizado;
+            string normalizado;
             if (!parseEan(limpio, normalizado))
             {
-                std::cout << "El EAN debe tener entre 8 y 14 digitos y solo puede contener numeros." << std::endl;
+                cout << "El EAN debe tener entre 8 y 14 digitos y solo puede contener numeros." << endl;
                 continue;
             }
 
@@ -672,4 +674,48 @@ namespace Entrada
             return true;
         }
     }
+    string leerPassword(const string& mensaje)
+    {
+        cout << mensaje;
+        cout.flush();
+        string contrasena;
+        int ch;
+        while (true)
+        {
+            ch = _getch();
+            if (ch == 13)
+            {
+                cout << endl;
+                break;
+            }
+            if (ch == 8)
+            {
+                if (!contrasena.empty())
+                {
+                    contrasena.pop_back();
+                    _putch('\b');
+                    _putch(' ');
+                    _putch('\b');
+                }
+                continue;
+            }
+            if (ch == 0|| ch == 224)
+            {
+                _getch();
+                continue; 
+            }
+
+            if (ch >= 32 && ch <=126)
+            {
+                contrasena.push_back(static_cast<int>(ch));
+                _putch('*');
+            }
+
+
+
+            /////TERMINA EL WHILE
+            }
+            return contrasena;
+    }
+
 }

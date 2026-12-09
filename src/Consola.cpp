@@ -1,4 +1,5 @@
 #include "../include/Consola.h"
+#include "../include/Selector.h"
 #include "../include/rlutil.h"
 #include <windows.h>
 #include <conio.h>
@@ -289,6 +290,9 @@ namespace
 namespace
 {
     bool salidaDirecta = false;
+    int filaEntrada = 1;
+    int ultimoAncho = -1;
+    int ultimoAlto = -1;
 
     class CentradoBuf : public std::streambuf
     {
@@ -645,6 +649,8 @@ namespace Consola
         {
             rlutil::cls();
         }
+
+        filaEntrada = 1;
     }
 
     void prepararEntrada()
@@ -654,12 +660,47 @@ namespace Consola
         HANDLE salida = GetStdHandle(STD_OUTPUT_HANDLE);
         CONSOLE_SCREEN_BUFFER_INFO info;
 
-        if (salida != INVALID_HANDLE_VALUE &&
-            GetConsoleScreenBufferInfo(salida, &info) &&
-            (info.dwCursorPosition.X - info.srWindow.Left) != 0)
+        if (salida == INVALID_HANDLE_VALUE ||
+            !GetConsoleScreenBufferInfo(salida, &info))
+        {
+            return;
+        }
+
+        int altoVisible = info.srWindow.Bottom - info.srWindow.Top + 1;
+        int filaActual = info.dwCursorPosition.Y - info.srWindow.Top + 1;
+        int filaSegura = filaEntrada;
+
+        if (filaSegura > altoVisible - 1)
+        {
+            filaSegura = altoVisible - 1;
+        }
+        if (filaSegura < 1)
+        {
+            filaSegura = 1;
+        }
+
+        if (filaActual < filaSegura)
+        {
+            COORD posicion;
+            posicion.X = info.srWindow.Left;
+            posicion.Y = static_cast<SHORT>(info.srWindow.Top + filaSegura - 1);
+            SetConsoleCursorPosition(salida, posicion);
+            return;
+        }
+
+        if ((info.dwCursorPosition.X - info.srWindow.Left) != 0)
         {
             std::cout << std::endl;
         }
+    }
+
+    void establecerFilaEntrada(int fila)
+    {
+        if (fila < 1)
+        {
+            fila = 1;
+        }
+        filaEntrada = fila;
     }
 
     void pausa()
@@ -667,17 +708,60 @@ namespace Consola
         DWORD modoEntrada = 0;
         if (GetConsoleMode(GetStdHandle(STD_INPUT_HANDLE), &modoEntrada))
         {
-            int anchoPantalla = ancho();
-            int fila = alto();
+            bool menuRapido = Selector::menuRapidoHabilitado();
+            std::string avisoPausa = "Presione una tecla para continuar";
+            if (menuRapido)
+            {
+                avisoPausa += " | Menu rapido: T";
+            }
 
-            /// Se limpia y escribe en la ultima fila con posicionamiento
-            /// absoluto para que el aviso no se mezcle con el texto del menu.
-            textoEn(1, fila, std::string(anchoPantalla - 1, ' '));
-            textoCentrado(
-                fila,
-                recortar("Presione una tecla para continuar . . .", anchoPantalla - 4));
-            std::cout.flush();
-            _getch();
+            while (true)
+            {
+                int anchoPantalla = ancho();
+                int fila = alto();
+
+                /// Se limpia y escribe en la ultima fila con posicionamiento
+                /// absoluto para que el aviso no se mezcle con el texto del menu.
+                textoEn(1, fila, std::string(anchoPantalla - 1, ' '));
+                textoCentrado(
+                    fila,
+                    recortar(avisoPausa, anchoPantalla - 4));
+                std::cout.flush();
+                reiniciarDeteccionTamano();
+
+                bool redibujar = false;
+
+                while (true)
+                {
+                    if (cambioDeTamano())
+                    {
+                        redibujar = true;
+                        break;
+                    }
+
+                    if (!_kbhit())
+                    {
+                        Sleep(50);
+                        continue;
+                    }
+
+                    int tecla = _getch();
+
+                    if (menuRapido && (tecla == 't' || tecla == 'T'))
+                    {
+                        Selector::barraLateralGlobal();
+                        redibujar = true;
+                        break;
+                    }
+
+                    return;
+                }
+
+                if (!redibujar)
+                {
+                    return;
+                }
+            }
         }
         else
         {
@@ -734,6 +818,34 @@ namespace Consola
         }
 
         return 25;
+    }
+
+    bool cambioDeTamano()
+    {
+        int anchoActual = ancho();
+        int altoActual = alto();
+
+        if (ultimoAncho < 0 || ultimoAlto < 0)
+        {
+            ultimoAncho = anchoActual;
+            ultimoAlto = altoActual;
+            return false;
+        }
+
+        if (anchoActual != ultimoAncho || altoActual != ultimoAlto)
+        {
+            ultimoAncho = anchoActual;
+            ultimoAlto = altoActual;
+            return true;
+        }
+
+        return false;
+    }
+
+    void reiniciarDeteccionTamano()
+    {
+        ultimoAncho = ancho();
+        ultimoAlto = alto();
     }
 
     int largoVisible(const std::string& texto)
@@ -864,6 +976,8 @@ namespace Consola
 
         linea(fila, '=');
         textoEn(1, fila + 2, "");
+        establecerFilaEntrada(fila + 2);
+        reiniciarDeteccionTamano();
     }
 
     std::string fechaHora()

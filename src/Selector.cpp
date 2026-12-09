@@ -6,11 +6,63 @@
 #include <algorithm>
 #include <cstdlib>
 #include <iostream>
-
+#include <windows.h>
 using namespace std;
 
 namespace
 {
+    bool menuRapidoActivo = true;
+
+    struct RespaldoPantalla
+    {
+        HANDLE salida = INVALID_HANDLE_VALUE;
+        COORD origen{0, 0};
+        COORD tamano{0, 0};
+        SMALL_RECT region{0, 0, 0, 0};
+        vector<CHAR_INFO> datos;
+        COORD cursor{0, 0};
+        bool valido = false;
+
+        void guardar()
+        {
+            salida = GetStdHandle(STD_OUTPUT_HANDLE);
+
+            CONSOLE_SCREEN_BUFFER_INFO info;
+            if (salida == INVALID_HANDLE_VALUE ||
+                !GetConsoleScreenBufferInfo(salida, &info))
+            {
+                return;
+            }
+
+            origen.X = info.srWindow.Left;
+            origen.Y = info.srWindow.Top;
+            tamano.X = static_cast<SHORT>(info.srWindow.Right - info.srWindow.Left + 1);
+            tamano.Y = static_cast<SHORT>(info.srWindow.Bottom - info.srWindow.Top + 1);
+            region = info.srWindow;
+
+            datos.resize(static_cast<size_t>(tamano.X) * static_cast<size_t>(tamano.Y));
+
+            SMALL_RECT leida = region;
+            if (ReadConsoleOutput(salida, datos.data(), tamano, origen, &leida))
+            {
+                cursor = info.dwCursorPosition;
+                valido = true;
+            }
+        }
+
+        void restaurar()
+        {
+            if (!valido)
+            {
+                return;
+            }
+
+            SMALL_RECT escritura = region;
+            WriteConsoleOutput(salida, datos.data(), tamano, origen, &escritura);
+            SetConsoleCursorPosition(salida, cursor);
+        }
+    };
+
     bool detectarConsola()
     {
         static int resultado = -1;
@@ -43,7 +95,7 @@ namespace
     {
         if (Selector::hayConsola())
         {
-            std::cout.flush();
+            cout.flush();
             rlutil::cls();
         }
     }
@@ -113,7 +165,11 @@ namespace
             }
             else if (stockBajo == true && usuarioActual.getRolUsuario() == "VENDEDOR")
             {
-                cout << "Se genero la compra de hoy por faltante de stock" << endl;
+                cout << "Hay productos con stock bajo. Avisa al Administrador." << endl;
+            }
+            else if (stockBajo == true && usuarioActual.getRolUsuario() == "LOGISTICA")
+            {
+                cout << "Hay productos con stock bajo." << endl;
             }
             cout << "========================================================" << endl;
             cout << " " << ayuda << endl << endl;
@@ -202,10 +258,22 @@ namespace
 
         if (alto > 2)
         {
+            string ayudaCompleta = ayuda;
+            if (menuRapidoActivo)
+            {
+                if (!ayudaCompleta.empty())
+                {
+                    ayudaCompleta += "   |   ";
+                }
+                ayudaCompleta += "Menu rapido: T";
+            }
+
             Consola::linea(alto - 1);
-            Consola::textoCentrado(alto, Consola::recortar(ayuda, ancho - 4));
+            Consola::textoCentrado(alto, Consola::recortar(ayudaCompleta, ancho - 4));
         }
 
+        Consola::establecerFilaEntrada(filaOpciones);
+        Consola::reiniciarDeteccionTamano();
         return filaOpciones;
     }
     bool lineaANumero(const string& linea, int& numero)
@@ -232,6 +300,69 @@ namespace
         Consola::prepararEntrada();
         return valor;
     }
+    struct entradaMixta
+{
+    int tecla = 0;
+    bool esClick = false;
+    int x = 0;
+    int y = 0;
+
+};
+entradaMixta leerEntradaMixta()
+{
+    HANDLE entrada = GetStdHandle(STD_INPUT_HANDLE);
+    DWORD modoOriginal = 0;
+    GetConsoleMode(entrada,&modoOriginal); 
+    DWORD modoNuevo = (modoOriginal | ENABLE_MOUSE_INPUT | ENABLE_EXTENDED_FLAGS) & ~ENABLE_QUICK_EDIT_MODE;
+    SetConsoleMode(entrada,modoNuevo);
+    INPUT_RECORD registro;
+    DWORD leidos= 0;
+
+    while (true)
+    {
+        if (!ReadConsoleInput(entrada, &registro, 1, &leidos) || leidos == 0)
+        {
+            continue;
+        }
+        if (registro.EventType == MOUSE_EVENT)
+        {
+            const auto &m = registro.Event.MouseEvent;
+            if(m.dwEventFlags == 0 && (m.dwButtonState & FROM_LEFT_1ST_BUTTON_PRESSED))
+            {
+                SetConsoleMode(entrada,modoOriginal);
+                entradaMixta res;
+                res.esClick = true;
+                res.x = m.dwMousePosition.X + 1;
+                res.y = m.dwMousePosition.Y + 1;
+                return res;
+            }
+        }
+
+        if(registro.EventType == KEY_EVENT && registro.Event.KeyEvent.bKeyDown)
+        {
+            WORD vk = registro.Event.KeyEvent.wVirtualKeyCode;
+            char ascii = registro.Event.KeyEvent.uChar.AsciiChar;
+
+            if(vk == VK_SHIFT || vk == VK_CONTROL || vk == VK_MENU)
+            {
+                continue;
+            }
+
+            SetConsoleMode(entrada,modoOriginal);
+
+            entradaMixta res;
+
+            if (vk == VK_UP)          res.tecla = Selector::TECLA_ARRIBA;
+            else if (vk == VK_DOWN)   res.tecla = Selector::TECLA_ABAJO;
+            else if (vk == VK_RETURN) res.tecla = Selector::TECLA_ENTER;
+            else if (vk == VK_ESCAPE) res.tecla = Selector::TECLA_ESCAPE;
+            else if (ascii != 0)      res.tecla = static_cast<unsigned char>(ascii);
+
+            return res;
+        }
+    }
+
+} 
 }
 
 namespace Selector
@@ -242,15 +373,48 @@ bool hayConsola()
     return detectarConsola();
 }
 
+void establecerMenuRapido(bool habilitado)
+{
+    menuRapidoActivo = habilitado;
+}
+
+bool menuRapidoHabilitado()
+{
+    return menuRapidoActivo;
+}
+
 int leerTecla()
 {
-    if (hayConsola())
-    {
-        return traducirTecla(rlutil::getkey());
-    }
-
     while (true)
     {
+        if (hayConsola())
+        {
+            while (true)
+            {
+                if (Consola::cambioDeTamano())
+                {
+                    return TECLA_REDIMENSION;
+                }
+
+                if (!_kbhit())
+                {
+                    Sleep(50);
+                    continue;
+                }
+
+                int tecla = traducirTecla(rlutil::getkey());
+
+                if (menuRapidoHabilitado() && (tecla == 't' || tecla == 'T'))
+                {
+                    barraLateralGlobal();
+                    Consola::reiniciarDeteccionTamano();
+                    continue;
+                }
+
+                return tecla;
+            }
+        }
+
         string linea;
 
         if (!getline(cin, linea))
@@ -265,6 +429,17 @@ int leerTecla()
 
         return static_cast<unsigned char>(linea[0]);
     }
+}
+
+int pantallaSeccion(const string& titulo, const string& ayuda)
+{
+    int fila = dibujarTitulo(titulo, ayuda);
+    if (hayConsola())
+    {
+        Consola::textoEn(1, fila, "");
+    }
+    Consola::establecerFilaEntrada(fila);
+    return fila;
 }
 
 int elegirOpcion(const string& titulo, const vector<pair<int, string>>& opciones)
@@ -324,47 +499,79 @@ int elegirOpcion(const string& titulo, const vector<pair<int, string>>& opciones
         return devolverSeleccion(CANCELADO);
     }
 
-    int filaInicio = dibujarTitulo(titulo, "Flechas: mover | Escribi numero | Enter: elegir");
-    int ancho = Consola::ancho();
-    int alto = Consola::alto();
-    int filasDisponibles = alto - filaInicio - 2;
-    if (filasDisponibles < 1)
-    {
-        filasDisponibles = 1;
-    }
-
-    int columnas = (totalOpciones + filasDisponibles - 1) / filasDisponibles;
-    if (columnas < 1)
-    {
-        columnas = 1;
-    }
-
-    int anchoColumna = ancho / columnas;
-    if (anchoColumna < 12)
-    {
-        anchoColumna = 12;
-    }
-
+    int filaInicio = 0;
+    int ancho = 0;
+    int alto = 0;
+    int filasDisponibles = 1;
+    int columnas = 1;
+    int anchoColumna = 12;
     int anchoMax = 0;
-    for (auto& opcion : opciones)
-    {
-        string texto = to_string(opcion.first) + "- " + opcion.second;
-        int largo = Consola::largoVisible(texto) + 2;
-        if (largo > anchoMax)
-        {
-            anchoMax = largo;
-        }
-    }
-
     int xBase = 2;
-    if (columnas == 1)
+    int filaEntradaMenu = 7;
+
+    auto recalcularLayout = [&]()
     {
-        xBase = (ancho - anchoMax) / 2;
-        if (xBase < 2)
+        filaInicio = dibujarTitulo(titulo, "Flechas: mover | Escribi numero | Enter: elegir | Pantalla completa: F");
+        ancho = Consola::ancho();
+        alto = Consola::alto();
+
+        filasDisponibles = alto - filaInicio - 2;
+        if (filasDisponibles < 1)
         {
-            xBase = 2;
+            filasDisponibles = 1;
         }
-    }
+
+        columnas = (totalOpciones + filasDisponibles - 1) / filasDisponibles;
+        if (columnas < 1)
+        {
+            columnas = 1;
+        }
+
+        anchoColumna = ancho / columnas;
+        if (anchoColumna < 12)
+        {
+            anchoColumna = 12;
+        }
+
+        anchoMax = 0;
+        for (auto& opcion : opciones)
+        {
+            string texto = to_string(opcion.first) + "- " + opcion.second;
+            int largo = Consola::largoVisible(texto) + 2;
+            if (largo > anchoMax)
+            {
+                anchoMax = largo;
+            }
+        }
+
+        xBase = 2;
+        if (columnas == 1)
+        {
+            xBase = (ancho - anchoMax) / 2;
+            if (xBase < 2)
+            {
+                xBase = 2;
+            }
+        }
+
+        int filasUsadas = std::min(totalOpciones, filasDisponibles);
+        filaEntradaMenu = filaInicio + filasUsadas + 1;
+        if (filaEntradaMenu > alto - 2)
+        {
+            filaEntradaMenu = alto - 2;
+        }
+        if (filaEntradaMenu <= filaInicio)
+        {
+            filaEntradaMenu = filaInicio + 1;
+        }
+
+        if (seleccion >= totalOpciones)
+        {
+            seleccion = totalOpciones - 1;
+        }
+    };
+
+    recalcularLayout();
 
     while (true)
     {
@@ -392,13 +599,17 @@ int elegirOpcion(const string& titulo, const vector<pair<int, string>>& opciones
             }
         }
 
-        Consola::textoEn(1, alto - 2, string(ancho - 1, ' '));
-        if (!idEscrito.empty())
-        {
-            Consola::textoCentrado(alto - 2, "ID: " + idEscrito + "_");
-        }
+        Consola::textoEn(1, filaEntradaMenu, string(ancho - 1, ' '));
+        Consola::textoCentrado(filaEntradaMenu, "Opcion: " + idEscrito + "");
 
         int tecla = leerTecla();
+
+        if (tecla == TECLA_REDIMENSION)
+        {
+            idEscrito.clear();
+            recalcularLayout();
+            continue;
+        }
 
         if (tecla == TECLA_ARRIBA)
         {
@@ -544,13 +755,31 @@ bool confirmar(const string& pregunta, bool porDefecto)
     {
         string opcionSi = (seleccion == 0) ? "[ Si ]" : "  Si  ";
         string opcionNo = (seleccion == 1) ? "[ No ]" : "  No  ";
-        string texto = pregunta + "  (s/n)   " + opcionSi + "   " + opcionNo;
+        string texto = pregunta + "  (s/n)   " + opcionSi + "   " + opcionNo + "   |   Menu rapido: T";
         texto = Consola::recortar(texto, Consola::ancho() - 4);
 
         Consola::textoEn(1, fila, string(Consola::ancho(), ' '));
         Consola::textoCentrado(fila, texto);
+        Consola::reiniciarDeteccionTamano();
 
         int tecla = leerTecla();
+
+        if (tecla == TECLA_REDIMENSION)
+        {
+            if (GetConsoleScreenBufferInfo(GetStdHandle(STD_OUTPUT_HANDLE), &infoConfirmacion))
+            {
+                fila = infoConfirmacion.dwCursorPosition.Y - infoConfirmacion.srWindow.Top + 1;
+            }
+            if (fila < 1)
+            {
+                fila = 1;
+            }
+            if (fila > Consola::alto() - 1)
+            {
+                fila = Consola::alto() - 1;
+            }
+            continue;
+        }
 
         if (tecla == TECLA_ARRIBA || tecla == TECLA_ABAJO ||
             tecla == TECLA_IZQUIERDA || tecla == TECLA_DERECHA)
@@ -633,8 +862,8 @@ int elegirDeLista(const string& titulo, const vector<pair<int, string>>& items)
     }
 
     prepararColores();
-    const int altoPantalla = Consola::alto();
-    const int POR_PAGINA = std::max(5, std::min(40, altoPantalla - 10));
+    int altoPantalla = Consola::alto();
+    int POR_PAGINA = std::max(1, std::min(40, altoPantalla - 10));
 
     int total = (int)items.size();
     int paginas = (total + POR_PAGINA - 1) / POR_PAGINA;
@@ -642,10 +871,33 @@ int elegirDeLista(const string& titulo, const vector<pair<int, string>>& items)
     string idEscrito = "";
     string aviso = "";
 
-    int filaInicio = dibujarTitulo(titulo, "Flechas: mover | Enter: elegir | Escribi el ID | 0: cancelar");
-    int alto = Consola::alto();
-    int ancho = Consola::ancho();
+    int filaInicio = 0;
+    int alto = 0;
+    int ancho = 0;
     int paginaAnterior = -1;
+
+    auto recalcularLayout = [&]()
+    {
+        altoPantalla = Consola::alto();
+        POR_PAGINA = std::max(1, std::min(40, altoPantalla - 10));
+        paginas = (total + POR_PAGINA - 1) / POR_PAGINA;
+        if (paginas < 1)
+        {
+            paginas = 1;
+        }
+
+        filaInicio = dibujarTitulo(titulo, "Flechas: mover | Enter: elegir | Escribi el ID | 0: cancelar");
+        alto = Consola::alto();
+        ancho = Consola::ancho();
+        paginaAnterior = -1;
+
+        if (seleccion >= total)
+        {
+            seleccion = total - 1;
+        }
+    };
+
+    recalcularLayout();
 
     while (true)
     {
@@ -712,6 +964,13 @@ int elegirDeLista(const string& titulo, const vector<pair<int, string>>& items)
         }
 
         int tecla = leerTecla();
+
+        if (tecla == TECLA_REDIMENSION)
+        {
+            idEscrito.clear();
+            recalcularLayout();
+            continue;
+        }
 
         if (tecla == TECLA_ARRIBA)
         {
@@ -786,4 +1045,357 @@ int elegirDeLista(const string& titulo, const vector<pair<int, string>>& items)
     }
 }
 
+
+int barraLateral(const string& titulo, const vector<pair<int, string>>& opciones, const vector<string>& resumen)
+{
+    if (opciones.empty())
+    {
+        return devolverSeleccion(CANCELADO);
+    }
+    if (!hayConsola())
+    {
+        return elegirOpcion(titulo + " (SIN BARRA)", opciones);
+    }
+
+    prepararColores(); // <--- Agregado para inicializar colores
+
+    int filaInicio = 0;
+    int ancho = 0;
+    int alto = 0;
+    int filaFin = 0;
+    int anchoBarra = 26;
+    int totalOpciones = static_cast<int>(opciones.size());
+    int seleccion = 0;
+    bool abierta = true;
+
+    auto recalcularLayout = [&]()
+    {
+        filaInicio = dibujarTitulo(titulo, "Flechas/Clic: mover | Enter: elegir | Tab/Clic: abrir/cerrar | Esc: salir");
+        ancho = Consola::ancho();
+        alto = Consola::alto();
+        filaFin = alto - 2;
+        anchoBarra = std::max(26, std::min(34, ancho / 3));
+
+        if (seleccion >= totalOpciones)
+        {
+            seleccion = totalOpciones - 1;
+        }
+    };
+
+    recalcularLayout();
+
+    while (true)
+    {
+        string blanco(ancho - 1, ' ');
+        for (int y = filaInicio; y <= filaFin; y++)
+        {
+            Consola::textoEn(1, y, blanco);
+        }
+
+        if (!abierta)
+        {
+            rlutil::setColor(rlutil::YELLOW);
+            Consola::textoEn(2, filaInicio, "[ = Menu ]");
+            rlutil::resetColor();
+        }
+        else
+        {
+            rlutil::setColor(rlutil::YELLOW);
+            Consola::textoEn(2, filaInicio, "[ X Cerrar ]");
+            rlutil::resetColor();
+
+            for (int i = 0; i < totalOpciones; i++)
+            {
+                int y = filaInicio + 2 + i;
+                if (y > filaFin)
+                {
+                    break;
+                }
+
+                string texto = (i == seleccion ? "> " : "  ")
+                                  + to_string(opciones[i].first) + "- " + opciones[i].second;
+                texto = Consola::recortar(texto, anchoBarra - 3);
+
+                if (i == seleccion)
+                {
+                    rlutil::setColor(rlutil::LIGHTCYAN);
+                }
+                Consola::textoEn(2, y, texto);
+                if (i == seleccion)
+                {
+                    rlutil::resetColor();
+                }
+            }
+
+            for (int y = filaInicio; y <= filaFin; y++)
+            {
+                Consola::textoEn(anchoBarra, y, "|");
+            }
+        }
+
+        int xDerecha = abierta ? (anchoBarra + 3) : 4;
+        int anchoDerecha = ancho - xDerecha - 2;
+
+        if (anchoDerecha > 10)
+        {
+            string tituloPanel = "SECCION ACTIVA: " + opciones[seleccion].second;
+            Consola::textoEn(xDerecha, filaInicio, Consola::recortar(tituloPanel, anchoDerecha));
+            Consola::textoEn(xDerecha, filaInicio + 1, string(std::min(anchoDerecha, 45), '-'));
+
+            int filaResumen = filaInicio + 3;
+            for (const auto& linea : resumen)
+            {
+                if (filaResumen > filaFin)
+                {
+                    break;
+                }
+                Consola::textoEn(xDerecha, filaResumen, Consola::recortar(linea, anchoDerecha));
+                filaResumen++;
+            }
+
+            if (filaResumen <= filaFin)
+            {
+                Consola::textoEn(xDerecha, filaResumen,
+                    Consola::recortar("Presione Enter o haga clic en la opcion para ingresar.", anchoDerecha));
+            }
+        }
+
+        entradaMixta ev = leerEntradaMixta(); // <--- Corregido: EntradaMixta con E mayúscula
+
+        if (ev.tecla == TECLA_REDIMENSION)
+        {
+            recalcularLayout();
+            continue;
+        }
+
+        if (ev.esClick) // <--- Corregido: esClic sin 'k'
+        {
+            // <--- Corregido: filaInicio en vez de filaFin
+            if (ev.y == filaInicio && ev.x >= 2 && ev.x <= 14)
+            {
+                abierta = !abierta;
+            }
+            else if (abierta && ev.x >= 2 && ev.x < anchoBarra)
+            {
+                int indiceClick = ev.y - (filaInicio + 2);
+                if (indiceClick >= 0 && indiceClick < totalOpciones)
+                {
+                    return devolverSeleccion(opciones[indiceClick].first);
+                }
+            }
+        }
+        else
+        {
+            if (ev.tecla == '\t')
+            {
+                abierta = !abierta; // <--- Corregido: un solo '=' para asignar
+            }
+            else if (ev.tecla == TECLA_ARRIBA)
+            {
+                seleccion = (seleccion + totalOpciones - 1) % totalOpciones;
+            }
+            else if (ev.tecla == TECLA_ABAJO)
+            {
+                seleccion = (seleccion + 1) % totalOpciones;
+            }
+            else if (ev.tecla == TECLA_ENTER)
+            {
+                return devolverSeleccion(opciones[seleccion].first);
+            }
+            else if (ev.tecla == TECLA_ESCAPE || ev.tecla == TECLA_FIN)
+            {
+                return devolverSeleccion(CANCELADO);
+            }
+        }
+    }
+
+    return 0;
+}
+
+int barraLateralOverlayInterno(const string& titulo, const vector<pair<int, string>>& opciones)
+{
+    if (opciones.empty())
+    {
+        return CANCELADO;
+    }
+    if (!hayConsola())
+    {
+        return elegirOpcion(titulo + " (SIN BARRA)", opciones);
+    }
+
+    prepararColores();
+
+    int ancho = 0;
+    int alto = 0;
+    int anchoBarra = 22;
+    const int filaInicio = 5;
+    int filaFin = 0;
+    const int totalOpciones = static_cast<int>(opciones.size());
+    int seleccion = 0;
+
+    auto recalcularLayout = [&]()
+    {
+        ancho = Consola::ancho();
+        alto = Consola::alto();
+        anchoBarra = std::max(22, std::min(34, ancho / 3));
+        filaFin = alto - 3;
+        if (filaFin < filaInicio + 6)
+        {
+            filaFin = filaInicio + 6;
+        }
+
+        if (seleccion >= totalOpciones)
+        {
+            seleccion = totalOpciones - 1;
+        }
+    };
+
+    recalcularLayout();
+
+    while (true)
+    {
+        for (int y = filaInicio; y <= filaFin; y++)
+        {
+            Consola::textoEn(1, y, string(anchoBarra, ' '));
+        }
+
+        const string bordeHorizontal(anchoBarra - 2, '-');
+        Consola::textoEn(1, filaInicio, "+" + bordeHorizontal + "+");
+        Consola::textoEn(1, filaFin, "+" + bordeHorizontal + "+");
+
+        for (int y = filaInicio + 1; y < filaFin; y++)
+        {
+            Consola::textoEn(1, y, "|");
+            Consola::textoEn(anchoBarra, y, "|");
+        }
+
+        Consola::textoEn(3, filaInicio + 1, Consola::recortar(titulo, anchoBarra - 4));
+        Consola::textoEn(2, filaInicio + 2, string(anchoBarra - 2, '-'));
+
+        for (int i = 0; i < totalOpciones; i++)
+        {
+            int y = filaInicio + 4 + i;
+            if (y >= filaFin)
+            {
+                break;
+            }
+
+            string texto = (i == seleccion ? "> " : "  ")
+                         + to_string(opciones[i].first) + "- " + opciones[i].second;
+            texto = Consola::recortar(texto, anchoBarra - 4);
+
+            if (i == seleccion)
+            {
+                rlutil::setColor(rlutil::LIGHTCYAN);
+            }
+            Consola::textoEn(3, y, texto);
+            if (i == seleccion)
+            {
+                rlutil::resetColor();
+            }
+        }
+
+        Consola::textoEn(3, filaFin - 1,
+            Consola::recortar("T: cerrar | Enter: elegir", anchoBarra - 4));
+
+        entradaMixta ev = leerEntradaMixta();
+
+        if (ev.tecla == TECLA_REDIMENSION)
+        {
+            recalcularLayout();
+            continue;
+        }
+
+        if (ev.esClick)
+        {
+            if (ev.x >= 2 && ev.x < anchoBarra)
+            {
+                int indice = ev.y - (filaInicio + 4);
+                if (indice >= 0 && indice < totalOpciones)
+                {
+                    return devolverSeleccion(opciones[indice].first);
+                }
+            }
+            else
+            {
+                return devolverSeleccion(CANCELADO);
+            }
+        }
+        else
+        {
+            if (ev.tecla == TECLA_ARRIBA)
+            {
+                seleccion = (seleccion + totalOpciones - 1) % totalOpciones;
+            }
+            else if (ev.tecla == TECLA_ABAJO)
+            {
+                seleccion = (seleccion + 1) % totalOpciones;
+            }
+            else if (ev.tecla == TECLA_ENTER)
+            {
+                return devolverSeleccion(opciones[seleccion].first);
+            }
+            else if (ev.tecla == TECLA_ESCAPE || ev.tecla == TECLA_FIN ||
+                     ev.tecla == 't' || ev.tecla == 'T')
+            {
+                return devolverSeleccion(CANCELADO);
+            }
+        }
+    }
+}
+
+int barraLateralOverlay(const string& titulo, const vector<pair<int, string>>& opciones)
+{
+    if (!hayConsola())
+    {
+        return barraLateralOverlayInterno(titulo, opciones);
+    }
+
+    RespaldoPantalla respaldo;
+    respaldo.guardar();
+
+    int resultado = barraLateralOverlayInterno(titulo, opciones);
+
+    respaldo.restaurar();
+    return resultado;
+}
+
+int barraLateralGlobal()
+{
+    GestorBaseDatos datos;
+    int opciones;
+    return barraLateralOverlay(
+        "Atajos - En desarrollo :P",
+        {
+            {1, "Base Almacen"},
+            {2, "Alta de producto"},
+            {3, "Modificar stock"},
+            {4, "Agregar EAN"},
+            {5, "Eliminar producto"},
+            {0, "Cerrar"}
+        });
+
+}
+
+void pruebaPantalla()
+{
+    HWND consoleWindow = GetConsoleWindow();
+    if (consoleWindow == nullptr)
+    {
+        return;
+    }
+
+    LONG estilo = GetWindowLongA(consoleWindow, GWL_STYLE);
+    estilo &= ~(WS_MAXIMIZEBOX | WS_SIZEBOX);
+    SetWindowLongA(consoleWindow, GWL_STYLE, estilo);
+
+    SetWindowPos(
+        consoleWindow,
+        nullptr,
+        0,
+        0,
+        0,
+        0,
+        SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+}
 }

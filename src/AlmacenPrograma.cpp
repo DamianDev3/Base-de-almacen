@@ -15,7 +15,7 @@ try
     Menus menusito;
     menusito.Menugeneral();
 }
-catch (const std::exception& error)
+catch (const exception& error)
 {
     cout << "ERROR FATAL: " << error.what() << endl;
     Consola::pausa();

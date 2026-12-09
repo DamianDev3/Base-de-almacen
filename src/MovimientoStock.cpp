@@ -20,7 +20,7 @@ MovimientoStock::MovimientoStock()
     _referencia = "";
 }
 
-MovimientoStock::MovimientoStock(int idMovimiento, std::string fechaHora, int codigoInterno, std::string eanLeido, std::string producto, std::string tipoMovimiento, std::string motivo, int cantidad, int impactoStock, std::string usuario, std::string referencia)
+MovimientoStock::MovimientoStock(int idMovimiento, string fechaHora, int codigoInterno, string eanLeido, string producto, string tipoMovimiento, string motivo, int cantidad, int impactoStock, string usuario, string referencia)
 {
     _idMovimiento = idMovimiento;
     _fechaHora = fechaHora;
@@ -40,7 +40,7 @@ void MovimientoStock::setIdMovimiento(int idMovimiento)
     _idMovimiento = idMovimiento;
 }
 
-void MovimientoStock::setFechaHora(std::string fechaHora)
+void MovimientoStock::setFechaHora(string fechaHora)
 {
     _fechaHora = fechaHora;
 }
@@ -50,22 +50,22 @@ void MovimientoStock::setCodigoInterno(int codigoInterno)
     _codigoInterno = codigoInterno;
 }
 
-void MovimientoStock::setEanLeido(std::string eanLeido)
+void MovimientoStock::setEanLeido(string eanLeido)
 {
     _eanLeido = eanLeido;
 }
 
-void MovimientoStock::setProducto(std::string producto)
+void MovimientoStock::setProducto(string producto)
 {
     _producto = producto;
 }
 
-void MovimientoStock::setTipoMovimiento(std::string tipoMovimiento)
+void MovimientoStock::setTipoMovimiento(string tipoMovimiento)
 {
     _tipoMovimiento = tipoMovimiento;
 }
 
-void MovimientoStock::setMotivo(std::string motivo)
+void MovimientoStock::setMotivo(string motivo)
 {
     _motivo = motivo;
 }
@@ -80,12 +80,12 @@ void MovimientoStock::setImpactoStock(int impactoStock)
     _impactoStock = impactoStock;
 }
 
-void MovimientoStock::setUsuario(std::string usuario)
+void MovimientoStock::setUsuario(string usuario)
 {
     _usuario = usuario;
 }
 
-void MovimientoStock::setReferencia(std::string referencia)
+void MovimientoStock::setReferencia(string referencia)
 {
     _referencia = referencia;
 }
@@ -95,7 +95,7 @@ int MovimientoStock::getIdMovimiento() const
     return _idMovimiento;
 }
 
-std::string MovimientoStock::getFechaHora() const
+string MovimientoStock::getFechaHora() const
 {
     return _fechaHora;
 }
@@ -105,22 +105,22 @@ int MovimientoStock::getCodigoInterno() const
     return _codigoInterno;
 }
 
-std::string MovimientoStock::getEanLeido() const
+string MovimientoStock::getEanLeido() const
 {
     return _eanLeido;
 }
 
-std::string MovimientoStock::getProducto() const
+string MovimientoStock::getProducto() const
 {
     return _producto;
 }
 
-std::string MovimientoStock::getTipoMovimiento() const
+string MovimientoStock::getTipoMovimiento() const
 {
     return _tipoMovimiento;
 }
 
-std::string MovimientoStock::getMotivo() const
+string MovimientoStock::getMotivo() const
 {
     return _motivo;
 }
@@ -135,12 +135,12 @@ int MovimientoStock::getImpactoStock() const
     return _impactoStock;
 }
 
-std::string MovimientoStock::getUsuario() const
+string MovimientoStock::getUsuario() const
 {
     return _usuario;
 }
 
-std::string MovimientoStock::getReferencia() const
+string MovimientoStock::getReferencia() const
 {
     return _referencia;
 }

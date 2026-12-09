@@ -6,17 +6,17 @@ class Categorias
 {
     public:
     Categorias();
-    Categorias(int, std::string, bool);
+    Categorias(int, string, bool);
     int getIdCategoria();
-    std::string getNombreCategoria();
+    string getNombreCategoria();
     bool getEstadoCategoria();
     void setIdCategoria(int);
-    void setNombreCategoria(std::string);
+    void setNombreCategoria(string);
     void setEstadoCategoria(bool);
     void listaCategorias();
 
     private:
     int _idCategoria;
-    std::string _nombreCategoria;
+    string _nombreCategoria;
     bool _estadoCategoria;
 };

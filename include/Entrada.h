@@ -20,4 +20,5 @@ namespace Entrada
     bool leerEntero(const std::string& mensaje, int& valor, int minimo, int maximo, bool permitirVacio = false);
     bool leerDecimal(const std::string& mensaje, double& valor, double minimo, double maximo, bool permitirVacio = false);
     bool leerEan(const std::string& mensaje, std::string& ean, bool permitirCeroCancelar = false);
+    std::string leerPassword(const std::string& mensaje);
 }

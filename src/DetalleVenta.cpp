@@ -133,10 +133,10 @@ void DetalleVenta::setProductoSnapshot(string nombreProducto)
     _productin.setNombreProducto(nombreProducto);
 }
 
-void DetalleVenta::generarDetalleVTA(Productos& producto, int cantidad, const std::string& ean)
+void DetalleVenta::generarDetalleVTA(Productos& producto, int cantidad, const string& ean)
 {
     _productin = producto;
-    _codigoInterno = std::to_string(producto.getIdProducto());
+    _codigoInterno = to_string(producto.getIdProducto());
     _eanDetectado = ean;
     _precio = producto.getPrecio();
     _cantiadaProdcut = cantidad;
