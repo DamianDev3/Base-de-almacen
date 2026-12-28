@@ -1,5 +1,6 @@
 #include "../include/Consola.h"
 #include "../include/Selector.h"
+#include "../include/FechayHora.h"
 #include "../include/rlutil.h"
 #include <windows.h>
 #include <conio.h>
@@ -982,15 +983,14 @@ namespace Consola
 
     std::string fechaHora()
     {
-        std::time_t ahora = std::time(nullptr);
-        std::tm* fechaLocal = std::localtime(&ahora);
-        if (fechaLocal == nullptr)
-        {
-            return "";
-        }
+        FechayHora ahora;
+        ahora.actualizarAhora();
 
-        char buffer[32];
-        std::strftime(buffer, sizeof(buffer), "%d/%m/%Y %H:%M", fechaLocal);
-        return std::string(buffer);
+        std::string texto = ahora.getFechaHoraFormateada();
+        if (texto.size() > 16)
+        {
+            texto = texto.substr(0, 16);
+        }
+        return texto;
     }
 }

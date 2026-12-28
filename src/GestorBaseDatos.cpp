@@ -2,7 +2,6 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
-
 #include "../include/GestorBaseDatos.h"
 #include "../include/Productos.h"
 #include "../include/EanProductos.h"
@@ -20,6 +19,8 @@
 #include "../include/Consola.h"
 #include "../include/Entrada.h"
 #include "../include/Formato.h"
+#include "../include/FechayHora.h"
+#include "../include/Menus.h"
 #include <algorithm>
 #include <cctype>
 #include <cmath>
@@ -92,15 +93,9 @@ namespace
 
     string fechaHoraActual()
     {
-        time_t ahora = std::time(nullptr);
-        tm* fechaLocal = std::localtime(&ahora);
-        if (fechaLocal == nullptr)
-        {
-            return "";
-        }
-        char buffer[20];
-        std::strftime(buffer, sizeof(buffer), "%Y-%m-%d %H:%M:%S", fechaLocal);
-        return string(buffer);
+        FechayHora ahora;
+        ahora.actualizarAhora();
+        return ahora.getFechaHoraSQL();
     }
 
     /// El stock negativo ya no bloquea la venta: el producto queda marcado
@@ -158,6 +153,18 @@ namespace
         string fechaHoraAnulacion;
         string motivoAnulacion;
         string observacion;
+    };
+
+    struct CajaDiariaORM
+    {
+        int idCaja = 0;
+        string responsable;
+        string fechaApertura;
+        string fechaCierre;
+        bool estadoCaja = false;
+        double saldoInicial = 0.0;
+        double recaudacionDia = 0.0;
+        string motivo;
     };
 
     struct SecuenciaORM
@@ -261,6 +268,15 @@ namespace
                 make_column("observacion", &Productos::getObservacion, &Productos::setObservacion),
                 make_column("bloqueado_venta", &Productos::getBloqueadoVenta, &Productos::setBloqueadoVenta),
                 make_column("revisar_stock", &Productos::getRevisarStock, &Productos::setRevisarStock)),
+            make_table("Caja_Diaria",
+                make_column("id_caja", &CajaDiariaORM::idCaja, primary_key(), autoincrement()),
+                make_column("responsable", &CajaDiariaORM::responsable),
+                make_column("fecha_apertura", &CajaDiariaORM::fechaApertura),
+                make_column("fecha_cierre", &CajaDiariaORM::fechaCierre),
+                make_column("estado_caja", &CajaDiariaORM::estadoCaja),
+                make_column("saldo_inicial", &CajaDiariaORM::saldoInicial),
+                make_column("recaudacion_dia", &CajaDiariaORM::recaudacionDia),
+                make_column("motivo", &CajaDiariaORM::motivo)),
             make_table("Secuencias",
                 make_column("nombre", &SecuenciaORM::nombre, primary_key()),
                 make_column("valor", &SecuenciaORM::valor)),
@@ -892,87 +908,6 @@ void GestorBaseDatos::AlmacenInventario()
         }
     }
 }
-void GestorBaseDatos::MostrarAlmacenDashboard()
-{
-    auto storage = crearStorageAlmacen();
-
-    auto productos = storage.get_all<Productos>();
-    auto eanes = storage.get_all<EanProductos>();
-    auto categorias = storage.get_all<CategoriaORM>();
-    auto subcategorias = storage.get_all<SubcategoriaORM>();
-
-    int stockTotal = 0;
-    int bajoMinimo = 0;
-    int negativos = 0;
-
-    for (auto& producto : productos)
-    {
-        stockTotal += producto.getStockActual();
-
-        if (producto.getStockActual() <= producto.getStockMinimo())
-        {
-            bajoMinimo++;
-        }
-        if (producto.getStockActual() < 0)
-        {
-            negativos++;
-        }
-    }
-
-    vector<string> resumen;
-    resumen.push_back("Resumen del almacen");
-    resumen.push_back("Productos: " + to_string(productos.size()));
-    resumen.push_back("EAN registrados: " + to_string(eanes.size()));
-    resumen.push_back("Stock total: " + to_string(stockTotal));
-    resumen.push_back("Bajo minimo: " + to_string(bajoMinimo));
-    resumen.push_back("Stock negativo: " + to_string(negativos));
-    resumen.push_back("Categorias: " + to_string(categorias.size()));
-    resumen.push_back("Subcategorias: " + to_string(subcategorias.size()));
-
-    while (true)
-    {
-        int opcion = Selector::barraLateral(
-            "MOSTRAR ALMACEN",
-            {
-                {1, "Ver inventario"},
-                {2, "Alta de producto"},
-                {3, "Modificar stock"},
-                {4, "Agregar EAN"},
-                {5, "Eliminar producto"},
-                {0, "Volver"}
-            },
-            resumen);
-
-        if (opcion == Selector::CANCELADO || opcion == 0)
-        {
-            return;
-        }
-
-        if (opcion == 1)
-        {
-            AlmacenInventario();
-            continue;
-        }
-
-        string nombre;
-        switch (opcion)
-        {
-            case 2: nombre = "Alta de producto"; break;
-            case 3: nombre = "Modificar stock"; break;
-            case 4: nombre = "Agregar EAN"; break;
-            case 5: nombre = "Eliminar producto"; break;
-            default: nombre = "Opcion desconocida"; break;
-        }
-
-        Selector::pantallaSeccion(
-            "MOSTRAR ALMACEN",
-            "Acceso pendiente: " + nombre);
-
-        cout << "La opcion \"" << nombre << "\" todavia no esta conectada." << endl;
-        cout << "Por ahora solo estamos probando el dashboard." << endl;
-        Consola::pausa();
-    }
-}
 
 bool GestorBaseDatos::buscarPorProducto(const char* eanBuscado)
 {
@@ -1284,9 +1219,11 @@ ClaseUsuarios GestorBaseDatos::validarUsuario()
         }
     }
 }
+
 void GestorBaseDatos::correccionStockGeneral()
 {
     ClaseUsuarios userActual = ClaseUsuarios::getUsuarioLogeado();
+    Menus menusin;
     
     if (userActual.getRolUsuario() != "ADMINISTRADOR" && userActual.getRolUsuario() != "LOGISTICA")
     {
@@ -1294,8 +1231,10 @@ void GestorBaseDatos::correccionStockGeneral()
         cout << "Usted no tiene permisos para corregir el stock:" << endl;
         cout << "Usuario: " << userActual.getNombreUsuario() << endl;
         cout << "Su rol de " << userActual.getRolUsuario() << " no esta autorizado:" << endl;
-        cout << "==============================" << endl;
+        cout << "Volviendo al menu" <<endl;
         Consola::pausa();
+        menusin.Menugeneral();
+        cout << "==============================" << endl;
         return;
     }
 
@@ -1471,6 +1410,7 @@ void GestorBaseDatos::correccionStockGeneral()
 
 void GestorBaseDatos::SubcategoriasMod()
 {
+
     ClaseUsuarios usuarioLogueado = ClaseUsuarios::getUsuarioLogeado();
     if (usuarioLogueado.getRolUsuario() != "ADMINISTRADOR")
     {
@@ -1478,8 +1418,9 @@ void GestorBaseDatos::SubcategoriasMod()
         cout << "Usted no tiene permisos para modificar subcategorias." << endl;
         cout << "Usuario: " << usuarioLogueado.getNombreUsuario() << endl;
         cout << "Su rol de " << usuarioLogueado.getRolUsuario() << " no esta autorizado." << endl;
-        cout << "==============================" << endl;
+        cout << "Volviendo al menu principal..." <<endl;
         Consola::pausa();
+        cout << "==============================" << endl;
         return;
     }
 
@@ -2031,7 +1972,7 @@ bool GestorBaseDatos::elegirProductoOperacion(const string& titulo, Productos& p
     {
         modo = Selector::elegirOpcion(titulo + " - Como buscar el producto",
         {
-            {1, "Buscar por EAN"},
+            {1, "Escanear producto"},
             {2, "Elegir por categoria"},
             {0, "Cancelar"}
         });
@@ -2200,7 +2141,12 @@ void GestorBaseDatos::venderProducto()
     }
 
     int cantidad = 0;
-    cout << endl << "Stock actual: " << producto.getStockActual() << " unidades." << endl;
+    Selector::pantallaSeccion(
+        "VENTA INDIVIDUAL",
+        "Ingrese la cantidad a vender | 0 para cancelar");
+
+    cout << "Producto: " << producto.getNombreProducto() << endl;
+    cout << "Stock actual: " << producto.getStockActual() << " unidades." << endl;
 
     if (!Entrada::leerEntero("Cantidad a vender (0 para cancelar): ", cantidad, 0, 1000000000))
     {
@@ -2245,7 +2191,7 @@ void GestorBaseDatos::venderProducto()
         mediosDePago = {"EFECTIVO", "TRANSFERENCIA", "DEBITO", "CREDITO", "QR"};
     }
 
-    auto elegirMedioDePago = [&]() -> string
+    auto elegirMedioDePago = [&](double totalVenta, double falta) -> string
     {
         if (mediosDePago.size() == 1)
         {
@@ -2258,7 +2204,9 @@ void GestorBaseDatos::venderProducto()
             opcionesMedio.push_back(make_pair((int)i + 1, mediosDePago[i]));
         }
 
-        int medioElegido = Selector::elegirOpcion("Medio de pago", opcionesMedio);
+        string tituloMedio = "Medio de pago | Total a pagar: $" + dinero(totalVenta)
+                           + " | Falta: $" + dinero(falta);
+        int medioElegido = Selector::elegirOpcion(tituloMedio, opcionesMedio);
         if (medioElegido >= 1 && medioElegido <= (int)mediosDePago.size())
         {
             return mediosDePago[medioElegido - 1];
@@ -2279,7 +2227,7 @@ void GestorBaseDatos::venderProducto()
         cout << "Pagado            : $" << dinero(pagadoCentavos / 100.0) << endl;
         cout << "Falta             : $" << dinero(faltaCentavos / 100.0) << endl;
 
-        string medioDePago = elegirMedioDePago();
+        string medioDePago = elegirMedioDePago(venta.getTotalVenta(), faltaCentavos / 100.0);
         if (medioDePago.empty())
         {
             cout << "Venta cancelada." << endl;
@@ -2291,7 +2239,13 @@ void GestorBaseDatos::venderProducto()
         while (!pagoValido)
         {
             double importe = 0.0;
-            if (!Entrada::leerDecimal("Importe del pago (0 para cancelar): $", importe, 0.0, faltaCentavos / 100.0))
+            bool esEfectivo = (medioDePago == "EFECTIVO");
+            double maxImporte = esEfectivo ? 1000000000.0 : (faltaCentavos / 100.0);
+
+            string mensajeImporte = "Importe del pago (Total: $" + dinero(venta.getTotalVenta())
+                                  + " | Falta: $" + dinero(faltaCentavos / 100.0)
+                                  + ") (0 para cancelar): $";
+            if (!Entrada::leerDecimal(mensajeImporte, importe, 0.0, maxImporte))
             {
                 cout << endl << "Sin entrada. Venta cancelada." << endl;
                 Consola::pausa();
@@ -2307,13 +2261,6 @@ void GestorBaseDatos::venderProducto()
                 return;
             }
 
-            if (importeCentavos > faltaCentavos)
-            {
-                cout << "El importe supera lo que falta ($"
-                     << dinero(faltaCentavos / 100.0) << ")." << endl;
-                continue;
-            }
-
             PagosVenta pago;
             pago.setMediodePago(medioDePago);
             pago.setSubtotal(importeCentavos / 100.0);
@@ -2323,8 +2270,8 @@ void GestorBaseDatos::venderProducto()
         }
     }
 
-    venta.setTotalPagado(totalCentavos / 100.0);
-    venta.setDiferenciaPago(0.0);
+    venta.setTotalPagado(pagadoCentavos / 100.0);
+    venta.setDiferenciaPago((pagadoCentavos - totalCentavos) / 100.0);
 
     DetalleVenta detalleVenta;
     detalleVenta.generarDetalleVTA(producto, cantidad, eanProducto);
@@ -2550,7 +2497,10 @@ void GestorBaseDatos::venderProductoCarrito()
 
         int disponible = producto.getStockActual() - yaEnCarrito;
 
-        cout << endl;
+        Selector::pantallaSeccion(
+            "AGREGAR PRODUCTO AL CARRITO",
+            "Ingrese la cantidad a agregar | 0 para cancelar");
+
         cout << "Producto: " << producto.getNombreProducto() << endl;
         cout << "Stock disponible: " << disponible << " unidades." << endl;
 
@@ -2814,7 +2764,7 @@ void GestorBaseDatos::venderProductoCarrito()
                 mediosDePago = {"EFECTIVO", "TRANSFERENCIA", "DEBITO", "CREDITO", "QR"};
             }
 
-            auto elegirMedioDePago = [&]() -> string
+            auto elegirMedioDePago = [&](double totalVenta, double falta) -> string
             {
                 if (mediosDePago.size() == 1)
                 {
@@ -2827,7 +2777,9 @@ void GestorBaseDatos::venderProductoCarrito()
                     opcionesMedio.push_back(make_pair((int)i + 1, mediosDePago[i]));
                 }
 
-                int medioElegido = Selector::elegirOpcion("Medio de pago", opcionesMedio);
+                string tituloMedio = "Medio de pago | Total a pagar: $" + dinero(totalVenta)
+                                   + " | Falta: $" + dinero(falta);
+                int medioElegido = Selector::elegirOpcion(tituloMedio, opcionesMedio);
                 if (medioElegido >= 1 && medioElegido <= (int)mediosDePago.size())
                 {
                     return mediosDePago[medioElegido - 1];
@@ -2848,7 +2800,7 @@ void GestorBaseDatos::venderProductoCarrito()
                 cout << "Pagado            : $" << dinero(pagadoCentavos / 100.0) << endl;
                 cout << "Falta             : $" << dinero(faltaCentavos / 100.0) << endl;
 
-                string medioDePago = elegirMedioDePago();
+                string medioDePago = elegirMedioDePago(total, faltaCentavos / 100.0);
                 if (medioDePago.empty())
                 {
                     cobroCancelado = true;
@@ -2859,7 +2811,13 @@ void GestorBaseDatos::venderProductoCarrito()
                 while (!pagoValido)
                 {
                     double importe = 0.0;
-                    if (!Entrada::leerDecimal("Importe del pago (0 para volver al carrito): $", importe, 0.0, faltaCentavos / 100.0))
+                    bool esEfectivo = (medioDePago == "EFECTIVO");
+                    double maxImporte = esEfectivo ? 1000000000.0 : (faltaCentavos / 100.0);
+
+                    string mensajeImporte = "Importe del pago (Total: $" + dinero(total)
+                                          + " | Falta: $" + dinero(faltaCentavos / 100.0)
+                                          + ") (0 para volver al carrito): $";
+                    if (!Entrada::leerDecimal(mensajeImporte, importe, 0.0, maxImporte))
                     {
                         cobroCancelado = true;
                         break;
@@ -2871,13 +2829,6 @@ void GestorBaseDatos::venderProductoCarrito()
                     {
                         cobroCancelado = true;
                         break;
-                    }
-
-                    if (importeCentavos > faltaCentavos)
-                    {
-                        cout << "El importe supera lo que falta ($"
-                             << dinero(faltaCentavos / 100.0) << ")." << endl;
-                        continue;
                     }
 
                     PagosVenta pago;
@@ -2905,8 +2856,8 @@ void GestorBaseDatos::venderProductoCarrito()
             venta.ingresarFechaHoraActual();
             venta.setVendedor(userComplete.getNombreUsuario() + " " + userComplete.getApellidoUsuario());
             venta.setTotalVenta(total);
-            venta.setTotalPagado(total);
-            venta.setDiferenciaPago(0.0);
+            venta.setTotalPagado(pagadoCentavos / 100.0);
+            venta.setDiferenciaPago((pagadoCentavos - totalCentavos) / 100.0);
             venta.setEstadoVenta(true);
             venta.setTipoMovimiento("VENTA");
 
@@ -2999,8 +2950,19 @@ void GestorBaseDatos::venderProductoCarrito()
             }
 
             cout << " TOTAL    : $" << dinero(total) << endl;
-            cout << " Pagado   : $" << dinero(total) << endl;
-            cout << " Diferencia de pago: $0.00 (pago exacto)" << endl;
+            cout << " Pagado   : $" << dinero(venta.getTotalPagado()) << endl;
+            if (venta.getDiferenciaPago() > 0.0)
+            {
+                cout << " Diferencia de pago: $" << dinero(venta.getDiferenciaPago()) << " (vuelto)" << endl;
+            }
+            else if (venta.getDiferenciaPago() < 0.0)
+            {
+                cout << " Diferencia de pago: $" << dinero(-venta.getDiferenciaPago()) << " (falta)" << endl;
+            }
+            else
+            {
+                cout << " Diferencia de pago: $0.00 (pago exacto)" << endl;
+            }
             cout << " Estado   : CONFIRMADA" << endl;
             cout << " Movimiento: VENTA" << endl;
             cout << " Pagos:" << endl;
@@ -3111,6 +3073,1139 @@ void GestorBaseDatos::venderProductoCarrito()
     }
 }
 
+bool GestorBaseDatos::elegirProductoDeInventario(const string& titulo, const vector<string>& resumenCarrito, Productos& productoElegido, string& eanLeido)
+{
+    auto storage = crearStorageAlmacen();
+    const bool verPrecios = usuarioPuedeVerPrecios();
+
+    map<int, string> eanPrincipalPorProducto;
+    auto eanesPrincipales = storage.get_all<EanProductos>(
+        where(c(&EanProductos::getEanEsPrincipal) == true));
+    for (auto& ean : eanesPrincipales)
+    {
+        eanPrincipalPorProducto[ean.getIdProductoorigen()] = ean.getEanProductos();
+    }
+
+    auto categorias = storage.get_all<CategoriaORM>(order_by(&CategoriaORM::id));
+    map<int, string> nombreCategoria;
+    for (auto& cat : categorias)
+    {
+        nombreCategoria[cat.id] = cat.nombre;
+    }
+
+    auto subcategorias = storage.get_all<SubcategoriaORM>(order_by(&SubcategoriaORM::id));
+    map<int, pair<string, int>> datosSubcategoria;
+    for (auto& sub : subcategorias)
+    {
+        datosSubcategoria[sub.id] = make_pair(sub.nombre, sub.idCategoria);
+    }
+
+    struct FilaVenta
+    {
+        Productos producto;
+        int idCategoria;
+        int idSubcategoria;
+        string categoria;
+        string subcategoria;
+        string eanPrincipal;
+    };
+
+    vector<FilaVenta> inventario;
+    for (auto& producto : storage.get_all<Productos>())
+    {
+        FilaVenta fila;
+        fila.producto = producto;
+        fila.idCategoria = 0;
+        fila.idSubcategoria = producto.getIdSubcategoria();
+        fila.categoria = "SIN CATEGORIA";
+        fila.subcategoria = "SIN SUBCATEGORIA";
+
+        auto subcategoriaEncontrada = datosSubcategoria.find(producto.getIdSubcategoria());
+        if (subcategoriaEncontrada != datosSubcategoria.end())
+        {
+            fila.idCategoria = subcategoriaEncontrada->second.second;
+            fila.subcategoria = subcategoriaEncontrada->second.first;
+
+            auto categoriaEncontrada = nombreCategoria.find(fila.idCategoria);
+            if (categoriaEncontrada != nombreCategoria.end())
+            {
+                fila.categoria = categoriaEncontrada->second;
+            }
+        }
+
+        auto eanEncontrado = eanPrincipalPorProducto.find(producto.getIdProducto());
+        if (eanEncontrado != eanPrincipalPorProducto.end())
+        {
+            fila.eanPrincipal = eanEncontrado->second;
+        }
+
+        inventario.push_back(fila);
+    }
+
+    if (inventario.empty())
+    {
+        cout << "No hay productos cargados en la base de almacen." << endl;
+        Consola::pausa();
+        return false;
+    }
+
+    std::sort(inventario.begin(), inventario.end(),
+        [](const FilaVenta& a, const FilaVenta& b)
+        {
+            if (a.idCategoria != b.idCategoria)
+            {
+                return a.idCategoria < b.idCategoria;
+            }
+            if (a.idSubcategoria != b.idSubcategoria)
+            {
+                return a.idSubcategoria < b.idSubcategoria;
+            }
+            return a.producto.getNombreProducto() < b.producto.getNombreProducto();
+        });
+
+    const bool hayProductosParaRevisar = std::any_of(
+        inventario.begin(), inventario.end(),
+        [](const FilaVenta& fila)
+        {
+            return productoRequiereRevisionStock(fila.producto);
+        });
+
+    auto textoCampo = [](const string& valor, const string& porDefecto)
+    {
+        return valor.empty() ? porDefecto : valor;
+    };
+
+    struct ColumnaTabla
+    {
+        const char* titulo;
+        int deseado;
+        int minimo;
+    };
+
+    const vector<ColumnaTabla> columnas = {
+        {"CODIGO / ID", 12, 11},
+        {"EAN", 14, 8},
+        {"CATEGORIA", 18, 6},
+        {"SUBCATEG.", 20, 6},
+        {"PRODUCTO", 30, 10},
+        {"MARCA", 14, 5},
+        {"VARIANTE", 10, 4},
+        {"CARACT.", 14, 6},
+        {"ENVASE", 10, 4},
+        {"CONTENIDO", 10, 4},
+        {"UNIDAD", 6, 4},
+        {"PACK", 4, 3},
+        {"PRECIO", 10, 7},
+        {"MIN", 4, 3},
+        {"OBJ", 4, 3},
+        {"ACTUAL", 6, 4},
+        {"OBSERV.", 14, 5}
+    };
+
+    const int espaciosCodigoEan = 3;
+
+    vector<int> anchos;
+
+    auto ajustarColumna = [](const string& valor, int ancho)
+    {
+        string texto = Consola::recortar(valor, ancho);
+        int visible = Consola::largoVisible(texto);
+        if (visible < ancho)
+        {
+            texto.append(ancho - visible, ' ');
+        }
+        return texto;
+    };
+
+    auto construirFila = [&](const vector<string>& valores)
+    {
+        string fila;
+        for (size_t i = 0; i < anchos.size(); i++)
+        {
+            if (i > 0)
+            {
+                if (i == 1)
+                {
+                    fila.append(espaciosCodigoEan, ' ');
+                }
+                else
+                {
+                    fila += " ";
+                }
+            }
+            fila += ajustarColumna(valores[i], anchos[i]);
+        }
+        return fila;
+    };
+
+    string separador;
+    string lineaTitulos;
+    int filasPorPagina = 1;
+
+    string filtroTexto;
+    int filtroCategoria = 0;
+    int filtroSubcategoria = 0;
+    int seleccion = 0;
+
+    auto minusculas = [](string texto)
+    {
+        for (char& caracter : texto)
+        {
+            caracter = static_cast<char>(std::tolower(static_cast<unsigned char>(caracter)));
+        }
+        return texto;
+    };
+
+    auto aplicarFiltro = [&]()
+    {
+        vector<const FilaVenta*> visibles;
+        string buscado = minusculas(filtroTexto);
+
+        for (const auto& fila : inventario)
+        {
+            if (filtroCategoria != 0 && fila.idCategoria != filtroCategoria)
+            {
+                continue;
+            }
+            if (filtroSubcategoria != 0 && fila.idSubcategoria != filtroSubcategoria)
+            {
+                continue;
+            }
+            if (!buscado.empty())
+            {
+                string datos = to_string(fila.producto.getIdProducto()) + " " +
+                               fila.eanPrincipal + " " +
+                               fila.producto.getNombreProducto() + " " +
+                               fila.producto.getMarcaProducto() + " " +
+                               fila.categoria + " " + fila.subcategoria;
+                if (minusculas(datos).find(buscado) == string::npos)
+                {
+                    continue;
+                }
+            }
+            visibles.push_back(&fila);
+        }
+
+        return visibles;
+    };
+
+    int notasInventario = 0;
+    if (!verPrecios)
+    {
+        notasInventario++;
+    }
+    if (hayProductosParaRevisar)
+    {
+        notasInventario++;
+    }
+
+    auto recalcularTabla = [&]()
+    {
+        anchos.clear();
+        int anchoTabla = 0;
+
+        for (const auto& columna : columnas)
+        {
+            anchos.push_back(columna.deseado);
+            anchoTabla += columna.deseado;
+        }
+
+        anchoTabla += static_cast<int>(columnas.size()) - 1;
+        if (columnas.size() > 1)
+        {
+            anchoTabla += espaciosCodigoEan - 1;
+        }
+
+        const int anchoDisponible = std::max(40, Consola::ancho() - 2);
+        while (anchoTabla > anchoDisponible)
+        {
+            int indice = -1;
+            int mayorMargen = 0;
+            for (size_t i = 0; i < anchos.size(); i++)
+            {
+                int margen = anchos[i] - columnas[i].minimo;
+                if (margen > mayorMargen)
+                {
+                    mayorMargen = margen;
+                    indice = static_cast<int>(i);
+                }
+            }
+            if (indice < 0)
+            {
+                break;
+            }
+            anchos[indice]--;
+            anchoTabla--;
+        }
+
+        separador.assign(anchoTabla, '-');
+
+        vector<string> titulos;
+        for (const auto& columna : columnas)
+        {
+            titulos.push_back(columna.titulo);
+        }
+        lineaTitulos = construirFila(titulos);
+
+        int lineasCarrito = resumenCarrito.empty() ? 0 : (1 + static_cast<int>(resumenCarrito.size()));
+        filasPorPagina = std::max(1, Consola::alto() - 11 - notasInventario - lineasCarrito);
+    };
+
+    recalcularTabla();
+
+    while (true)
+    {
+        vector<const FilaVenta*> visibles = aplicarFiltro();
+        int totalRegistros = static_cast<int>(visibles.size());
+
+        if (totalRegistros == 0)
+        {
+            seleccion = 0;
+        }
+        else if (seleccion >= totalRegistros)
+        {
+            seleccion = totalRegistros - 1;
+        }
+        if (seleccion < 0)
+        {
+            seleccion = 0;
+        }
+
+        int totalPaginas = std::max(1, (totalRegistros + filasPorPagina - 1) / filasPorPagina);
+        int paginaActual = (totalRegistros == 0) ? 0 : (seleccion / filasPorPagina);
+
+        vector<string> partesFiltro;
+        if (!filtroTexto.empty())
+        {
+            partesFiltro.push_back("Texto: " + filtroTexto);
+        }
+        if (filtroCategoria != 0)
+        {
+            auto categoria = nombreCategoria.find(filtroCategoria);
+            if (categoria != nombreCategoria.end())
+            {
+                partesFiltro.push_back("Categoria: " + categoria->second);
+            }
+        }
+        if (filtroSubcategoria != 0)
+        {
+            auto subcategoria = datosSubcategoria.find(filtroSubcategoria);
+            if (subcategoria != datosSubcategoria.end())
+            {
+                partesFiltro.push_back("Subcategoria: " + subcategoria->second.first);
+            }
+        }
+
+        string filtroInfo = "Sin filtro";
+        if (!partesFiltro.empty())
+        {
+            filtroInfo.clear();
+            for (size_t i = 0; i < partesFiltro.size(); i++)
+            {
+                if (i > 0)
+                {
+                    filtroInfo += " | ";
+                }
+                filtroInfo += partesFiltro[i];
+            }
+        }
+
+        Consola::pantallaTitulo(
+            titulo,
+            "Pagina " + to_string(paginaActual + 1) + " de " + to_string(totalPaginas) +
+            " | Productos: " + to_string(totalRegistros) + " | " + filtroInfo);
+        cout << separador << endl;
+        cout << lineaTitulos << endl;
+        cout << separador << endl;
+
+        int inicio = paginaActual * filasPorPagina;
+        int fin = std::min(inicio + filasPorPagina, totalRegistros);
+
+        if (visibles.empty())
+        {
+            cout << "No hay productos que coincidan con el filtro." << endl;
+        }
+        else
+        {
+            for (int i = inicio; i < fin; i++)
+            {
+                const FilaVenta& fila = *visibles[i];
+                const Productos& producto = fila.producto;
+                int unidadesPack = producto.getUnidades() > 0 ? producto.getUnidades() : 1;
+
+                string nombreProducto = producto.getNombreProducto();
+                if (productoRequiereRevisionStock(producto))
+                {
+                    nombreProducto = "! " + nombreProducto;
+                }
+
+                vector<string> valores = {
+                    to_string(producto.getIdProducto()),
+                    fila.eanPrincipal.empty() ? "-" : fila.eanPrincipal,
+                    fila.categoria,
+                    fila.subcategoria,
+                    nombreProducto,
+                    textoCampo(producto.getMarcaProducto(), "-"),
+                    textoCampo(producto.getVariantes(), "-"),
+                    textoCampo(producto.getCaracteristicas(), "-"),
+                    textoCampo(producto.getEnvase(), "-"),
+                    textoCampo(producto.getContenido(), "-"),
+                    textoCampo(producto.getUnidad(), "-"),
+                    to_string(unidadesPack),
+                    verPrecios ? dinero(producto.getPrecio()) : "---",
+                    to_string(producto.getStockMinimo()),
+                    to_string(producto.getStockObjetivo()),
+                    to_string(producto.getStockActual()),
+                    textoCampo(producto.getObservacion(), "-")
+                };
+
+                if (i == seleccion)
+                {
+                    Selector::colorResaltado(true);
+                    cout << construirFila(valores) << " <" << endl;
+                    Selector::colorResaltado(false);
+                }
+                else
+                {
+                    cout << construirFila(valores) << endl;
+                }
+            }
+        }
+
+        cout << separador << endl;
+        if (!verPrecios)
+        {
+            cout << " Precios ocultos para su rol." << endl;
+        }
+        if (hayProductosParaRevisar)
+        {
+            cout << " ! = producto con stock para revisar." << endl;
+        }
+        if (!resumenCarrito.empty())
+        {
+            cout << " Carrito:" << endl;
+            for (const auto& linea : resumenCarrito)
+            {
+                cout << "   " << Consola::recortar(linea, Consola::ancho() - 6) << endl;
+            }
+        }
+        cout << Consola::recortar(
+            "[Flechas] Mover | [Enter] Elegir | [B] Buscar | [F] Filtrar | [L] Limpiar | [N/P] Pagina | [0] Terminar",
+            Consola::ancho() - 4) << flush;
+
+        int tecla = Selector::leerTecla();
+
+        if (tecla == Selector::TECLA_REDIMENSION)
+        {
+            recalcularTabla();
+            continue;
+        }
+
+        if (tecla == 'b' || tecla == 'B' || tecla == '/')
+        {
+            string busqueda;
+            if (!Entrada::leerTextoLibre("Buscar (Enter = todos): ", busqueda, false, ""))
+            {
+                return false;
+            }
+            filtroTexto = busqueda;
+            seleccion = 0;
+            continue;
+        }
+
+        if (tecla == 'f' || tecla == 'F')
+        {
+            vector<pair<int, string>> opcionesCategorias;
+            opcionesCategorias.push_back(make_pair(0, "Todas las categorias"));
+            for (const auto& categoria : categorias)
+            {
+                opcionesCategorias.push_back(make_pair(categoria.id, categoria.nombre));
+            }
+
+            int categoriaElegida = Selector::elegirOpcion("Filtrar por categoria", opcionesCategorias);
+            if (categoriaElegida == Selector::CANCELADO)
+            {
+                continue;
+            }
+
+            int nuevaCategoria = categoriaElegida;
+            int nuevaSubcategoria = 0;
+
+            if (nuevaCategoria != 0)
+            {
+                vector<pair<int, string>> opcionesSubcategorias;
+                opcionesSubcategorias.push_back(make_pair(0, "Todas las subcategorias"));
+                for (const auto& subcategoria : subcategorias)
+                {
+                    if (subcategoria.idCategoria == nuevaCategoria)
+                    {
+                        opcionesSubcategorias.push_back(make_pair(subcategoria.id, subcategoria.nombre));
+                    }
+                }
+
+                int subcategoriaElegida = Selector::elegirOpcion("Filtrar por subcategoria", opcionesSubcategorias);
+                if (subcategoriaElegida == Selector::CANCELADO)
+                {
+                    continue;
+                }
+                nuevaSubcategoria = subcategoriaElegida;
+            }
+
+            filtroCategoria = nuevaCategoria;
+            filtroSubcategoria = nuevaSubcategoria;
+            seleccion = 0;
+            continue;
+        }
+
+        if (tecla == 'l' || tecla == 'L')
+        {
+            filtroTexto.clear();
+            filtroCategoria = 0;
+            filtroSubcategoria = 0;
+            seleccion = 0;
+            continue;
+        }
+
+        if (tecla == '0' || tecla == Selector::TECLA_ESCAPE || tecla == Selector::TECLA_FIN)
+        {
+            return false;
+        }
+
+        if (totalRegistros == 0)
+        {
+            continue;
+        }
+
+        if (tecla == Selector::TECLA_ARRIBA)
+        {
+            seleccion = (seleccion == 0) ? (totalRegistros - 1) : (seleccion - 1);
+        }
+        else if (tecla == Selector::TECLA_ABAJO)
+        {
+            seleccion = (seleccion + 1) % totalRegistros;
+        }
+        else if (tecla == 'p' || tecla == 'P' || tecla == Selector::TECLA_IZQUIERDA || tecla == Selector::TECLA_PGUP)
+        {
+            if (paginaActual > 0)
+            {
+                paginaActual--;
+            }
+            seleccion = paginaActual * filasPorPagina;
+        }
+        else if (tecla == 'n' || tecla == 'N' || tecla == Selector::TECLA_DERECHA || tecla == Selector::TECLA_PGDOWN)
+        {
+            if (paginaActual + 1 < totalPaginas)
+            {
+                paginaActual++;
+            }
+            seleccion = std::min(paginaActual * filasPorPagina, totalRegistros - 1);
+        }
+        else if (tecla == Selector::TECLA_ENTER)
+        {
+            const FilaVenta& fila = *visibles[seleccion];
+            productoElegido = fila.producto;
+            eanLeido = fila.eanPrincipal.empty() ? "SIN EAN" : fila.eanPrincipal;
+            return true;
+        }
+    }
+}
+
+void GestorBaseDatos::venderProductoUnificado()
+{
+    ClaseUsuarios userComplete = ClaseUsuarios::getUsuarioLogeado();
+
+    if (userComplete.getRolUsuario() != "ADMINISTRADOR" &&
+        userComplete.getRolUsuario() != "VENDEDOR")
+    {
+        cout << "======= USUARIO INVALIDO =======" << endl;
+        cout << "Usted no tiene permisos para vender:" << endl;
+        cout << "Usuario: " << userComplete.getNombreUsuario() << endl;
+        cout << "Su rol de " << userComplete.getRolUsuario() << " no esta autorizado." << endl;
+        cout << "================================" << endl;
+        Consola::pausa();
+        return;
+    }
+
+    auto storage = crearStorageAlmacen();
+
+    struct ItemCarrito
+    {
+        Productos producto;
+        int cantidad;
+        double subtotal;
+        string eanLeido;
+    };
+
+    vector<ItemCarrito> carrito;
+
+    auto redondear = [](double importe)
+    {
+        return std::llround(importe * 100.0) / 100.0;
+    };
+
+    auto agregarProductoAlCarrito = [&](const Productos& producto, const string& eanLeido) -> bool
+    {
+        int yaEnCarrito = 0;
+        for (auto& item : carrito)
+        {
+            if (item.producto.getIdProducto() == producto.getIdProducto())
+            {
+                yaEnCarrito += item.cantidad;
+            }
+        }
+
+        int disponible = producto.getStockActual() - yaEnCarrito;
+
+        cout << endl;
+        cout << "Producto: " << producto.getNombreProducto() << endl;
+        cout << "Precio: $" << dinero(producto.getPrecio()) << endl;
+        cout << "Stock disponible: " << disponible << " unidades." << endl;
+
+        int cantidad = 0;
+        if (!Entrada::leerEntero("Cantidad a agregar (0 para cancelar): ", cantidad, 0, 1000000000))
+        {
+            return false;
+        }
+
+        if (cantidad == 0)
+        {
+            return false;
+        }
+
+        if (cantidad > disponible)
+        {
+            cout << "ATENCION: la cantidad supera el stock disponible." << endl;
+            cout << "La venta dejara stock negativo y el producto quedara marcado para revision." << endl;
+        }
+
+        bool encontrado = false;
+        for (auto& item : carrito)
+        {
+            if (item.producto.getIdProducto() == producto.getIdProducto())
+            {
+                item.cantidad += cantidad;
+                item.producto = producto;
+                item.subtotal = redondear(item.producto.getPrecio() * item.cantidad);
+                item.eanLeido = eanLeido;
+                encontrado = true;
+                break;
+            }
+        }
+
+        if (!encontrado)
+        {
+            ItemCarrito item;
+            item.producto = producto;
+            item.cantidad = cantidad;
+            item.subtotal = redondear(producto.getPrecio() * cantidad);
+            item.eanLeido = eanLeido;
+            carrito.push_back(item);
+        }
+
+        int unidades = 0;
+        double total = 0.0;
+        for (auto& item : carrito)
+        {
+            unidades += item.cantidad;
+            total += item.subtotal;
+        }
+
+        cout << "Producto agregado al carrito." << endl;
+        cout << "Carrito: " << unidades << " unidad(es). Total: $" << dinero(total) << endl;
+        return true;
+    };
+
+    auto lineasCarrito = [&]() -> vector<string>
+    {
+        vector<string> lineas;
+        for (auto& item : carrito)
+        {
+            lineas.push_back(item.producto.getNombreProducto() + ": x cantidad: " + to_string(item.cantidad));
+        }
+        return lineas;
+    };
+
+    while (true)
+    {
+        Productos producto;
+        string eanLeido;
+        vector<string> resumenCarrito = lineasCarrito();
+        if (!elegirProductoDeInventario("VENTA UNIFICADA - SELECCIONAR PRODUCTOS", resumenCarrito, producto, eanLeido))
+        {
+            break;
+        }
+
+        if (agregarProductoAlCarrito(producto, eanLeido))
+        {
+            Consola::pausa();
+        }
+    }
+
+    if (carrito.empty())
+    {
+        cout << "Venta cancelada: no se seleccionaron productos." << endl;
+        Consola::pausa();
+        return;
+    }
+
+    while (true)
+    {
+        double totalCarrito = 0.0;
+        ostringstream resumen;
+        resumen << "Venta unificada" << "\n";
+
+        for (size_t i = 0; i < carrito.size(); i++)
+        {
+            resumen << " " << (i + 1) << ") " << carrito[i].producto.getNombreProducto()
+                    << ": x cantidad: " << carrito[i].cantidad
+                    << " | Subtotal: $" << dinero(carrito[i].subtotal) << "\n";
+            totalCarrito += carrito[i].subtotal;
+        }
+        resumen << " TOTAL: $" << dinero(totalCarrito);
+
+        int opcion = Selector::elegirOpcion(resumen.str(),
+        {
+            {1, "Cobrar y confirmar"},
+            {2, "Quitar producto"},
+            {0, "Cancelar venta"}
+        });
+
+        if (opcion == Selector::CANCELADO || opcion == 0)
+        {
+            cout << "Venta cancelada." << endl;
+            Consola::pausa();
+            return;
+        }
+
+        if (opcion == 2)
+        {
+            vector<pair<int, string>> opciones;
+            for (size_t i = 0; i < carrito.size(); i++)
+            {
+                ostringstream texto;
+                texto << carrito[i].producto.getNombreProducto()
+                      << ": x cantidad: " << carrito[i].cantidad
+                      << " | Subtotal: $" << dinero(carrito[i].subtotal);
+                opciones.push_back(make_pair((int)i + 1, texto.str()));
+            }
+
+            int elegido = Selector::elegirDeLista(
+                "Quitar producto del carrito",
+                opciones);
+            if (elegido == Selector::CANCELADO)
+            {
+                continue;
+            }
+
+            carrito.erase(carrito.begin() + (elegido - 1));
+            cout << "Producto quitado del carrito." << endl;
+            Consola::pausa();
+
+            if (carrito.empty())
+            {
+                cout << "El carrito quedo vacio. Venta cancelada." << endl;
+                Consola::pausa();
+                return;
+            }
+            continue;
+        }
+
+        if (opcion == 1)
+        {
+            Selector::pantallaSeccion("COBRAR VENTA", "Revise el total y registre los pagos");
+
+            if (carrito.empty())
+            {
+                cout << "El carrito esta vacio." << endl;
+                Consola::pausa();
+                continue;
+            }
+
+            bool productoFaltante = false;
+            bool dejaraStockNegativo = false;
+            for (auto& item : carrito)
+            {
+                auto actuales = storage.get_all<Productos>(
+                    where(c(&Productos::getIdProducto) == item.producto.getIdProducto()));
+
+                if (actuales.empty())
+                {
+                    cout << "El producto " << item.producto.getNombreProducto() << " ya no existe." << endl;
+                    productoFaltante = true;
+                    continue;
+                }
+
+                Productos actual = actuales.front();
+                if (actual.getStockActual() < item.cantidad)
+                {
+                    cout << "ATENCION: " << actual.getNombreProducto()
+                         << " tiene stock " << actual.getStockActual()
+                         << " y se venden " << item.cantidad << "." << endl;
+                    dejaraStockNegativo = true;
+                }
+            }
+
+            if (productoFaltante)
+            {
+                Consola::pausa();
+                continue;
+            }
+
+            if (dejaraStockNegativo)
+            {
+                cout << "La venta dejara stock negativo. Los productos afectados quedaran marcados para revision." << endl;
+            }
+
+            long long totalCentavos = 0;
+            for (auto& item : carrito)
+            {
+                totalCentavos += std::llround(item.subtotal * 100.0);
+            }
+            double total = totalCentavos / 100.0;
+
+            cout << endl;
+            cout << " Detalle de la venta:" << endl;
+            int unidadesCobro = 0;
+            for (auto& item : carrito)
+            {
+                cout << "   " << item.producto.getNombreProducto()
+                     << ": x cantidad: " << item.cantidad
+                     << " | Precio: $" << dinero(item.producto.getPrecio())
+                     << " | Subtotal: $" << dinero(item.subtotal) << endl;
+                unidadesCobro += item.cantidad;
+            }
+            cout << " Productos: " << carrito.size() << " | Unidades: " << unidadesCobro << endl;
+            cout << " TOTAL: $" << dinero(total) << endl;
+
+            auto listaSistema = storage.get_all<ListasDeSistema>();
+
+            vector<string> mediosDePago;
+            if (!listaSistema.empty())
+            {
+                mediosDePago = separarLista(listaSistema.front().getMediodePago());
+            }
+            if (mediosDePago.empty())
+            {
+                mediosDePago = {"EFECTIVO", "TRANSFERENCIA", "DEBITO", "CREDITO", "QR"};
+            }
+
+            auto elegirMedioDePago = [&](double totalVenta, double falta) -> string
+            {
+                if (mediosDePago.size() == 1)
+                {
+                    return mediosDePago.front();
+                }
+
+                vector<pair<int, string>> opcionesMedio;
+                for (size_t i = 0; i < mediosDePago.size(); i++)
+                {
+                    opcionesMedio.push_back(make_pair((int)i + 1, mediosDePago[i]));
+                }
+
+                ostringstream tituloMedio;
+                tituloMedio << "COBRAR VENTA - Medio de pago";
+                for (auto& item : carrito)
+                {
+                    tituloMedio << "\n " << item.producto.getNombreProducto()
+                                << ": x cantidad: " << item.cantidad
+                                << " | Subtotal: $" << dinero(item.subtotal);
+                }
+                tituloMedio << "\n Total a pagar: $" << dinero(totalVenta)
+                            << " | Falta: $" << dinero(falta);
+
+                int medioElegido = Selector::elegirOpcion(tituloMedio.str(), opcionesMedio);
+                if (medioElegido >= 1 && medioElegido <= (int)mediosDePago.size())
+                {
+                    return mediosDePago[medioElegido - 1];
+                }
+                return "";
+            };
+
+            vector<PagosVenta> pagos;
+            long long pagadoCentavos = 0;
+            bool cobroCancelado = false;
+
+            while (pagadoCentavos < totalCentavos)
+            {
+                long long faltaCentavos = totalCentavos - pagadoCentavos;
+
+                cout << endl;
+                cout << "Total de la venta : $" << dinero(total) << endl;
+                cout << "Pagado            : $" << dinero(pagadoCentavos / 100.0) << endl;
+                cout << "Falta             : $" << dinero(faltaCentavos / 100.0) << endl;
+
+                string medioDePago = elegirMedioDePago(total, faltaCentavos / 100.0);
+                if (medioDePago.empty())
+                {
+                    cobroCancelado = true;
+                    break;
+                }
+
+                bool pagoValido = false;
+                while (!pagoValido)
+                {
+                    double importe = 0.0;
+                    bool esEfectivo = (medioDePago == "EFECTIVO");
+                    double maxImporte = esEfectivo ? 1000000000.0 : (faltaCentavos / 100.0);
+
+                    string mensajeImporte = "Importe del pago (Total: $" + dinero(total)
+                                          + " | Falta: $" + dinero(faltaCentavos / 100.0)
+                                          + ") (0 para volver al carrito): $";
+                    if (!Entrada::leerDecimal(mensajeImporte, importe, 0.0, maxImporte))
+                    {
+                        cobroCancelado = true;
+                        break;
+                    }
+
+                    long long importeCentavos = std::llround(importe * 100.0);
+
+                    if (importeCentavos == 0)
+                    {
+                        cobroCancelado = true;
+                        break;
+                    }
+
+                    PagosVenta pago;
+                    pago.setMediodePago(medioDePago);
+                    pago.setSubtotal(importeCentavos / 100.0);
+                    pagos.push_back(pago);
+                    pagadoCentavos += importeCentavos;
+                    pagoValido = true;
+                }
+
+                if (cobroCancelado)
+                {
+                    break;
+                }
+            }
+
+            if (cobroCancelado)
+            {
+                cout << "Cobro cancelado. Volviendo al carrito." << endl;
+                Consola::pausa();
+                continue;
+            }
+
+            Ventas venta;
+            venta.ingresarFechaHoraActual();
+            venta.setVendedor(userComplete.getNombreUsuario() + " " + userComplete.getApellidoUsuario());
+            venta.setTotalVenta(total);
+            venta.setTotalPagado(pagadoCentavos / 100.0);
+            venta.setDiferenciaPago((pagadoCentavos - totalCentavos) / 100.0);
+            venta.setEstadoVenta(true);
+            venta.setTipoMovimiento("VENTA");
+
+            int idVentaGuardada = 0;
+
+            try
+            {
+                storage.transaction([&]() mutable {
+
+                    VentaORM ventaORM;
+                    ventaORM.fechaHora = venta.getFechaHoraSQL();
+                    ventaORM.vendedor = venta.getVendedor();
+                    ventaORM.totalVenta = venta.getTotalVenta();
+                    ventaORM.totalPagado = venta.getTotalPagado();
+                    ventaORM.diferenciaPago = venta.getDiferenciaPago();
+                    ventaORM.estadoVenta = "CONFIRMADA";
+                    ventaORM.tipoMovimiento = "VENTA";
+
+                    idVentaGuardada = storage.insert(ventaORM);
+                    venta.setIdVenta(idVentaGuardada);
+
+                    for (auto& item : carrito)
+                    {
+                        DetalleVenta detalle;
+                        detalle.setIdDetalle(0);
+                        detalle.setIdVenta(idVentaGuardada);
+                        detalle.setCodigoInterno(to_string(item.producto.getIdProducto()));
+                        detalle.setEanD(item.eanLeido);
+                        detalle.setProductoSnapshot(item.producto.getNombreProducto());
+                        detalle.setPrecio(item.producto.getPrecio());
+                        detalle.setCantidadP(item.cantidad);
+                        detalle.setSubTotal(item.subtotal);
+                        storage.insert(detalle);
+
+                        MovimientoStock movimiento = armarMovimiento(
+                            venta.getFechaHoraSQL(),
+                            item.producto,
+                            item.eanLeido,
+                            "VENTA",
+                            "",
+                            item.cantidad,
+                            -item.cantidad,
+                            venta.getVendedor(),
+                            "VENTA N° " + to_string(idVentaGuardada));
+                        storage.insert(movimiento);
+                    }
+
+                    for (auto& pago : pagos)
+                    {
+                        pago.setIdVTA(idVentaGuardada);
+                        storage.insert(pago);
+                    }
+
+                    return true;
+                });
+            }
+            catch (const exception& e)
+            {
+                cout << "ERROR al guardar la venta: " << e.what() << endl;
+                Consola::pausa();
+                continue;
+            }
+
+            for (auto& item : carrito)
+            {
+                auto actuales = storage.get_all<Productos>(
+                    where(c(&Productos::getIdProducto) == item.producto.getIdProducto()));
+                if (!actuales.empty() && actuales.front().getStockActual() < 0)
+                {
+                    Productos actual = actuales.front();
+                    actual.setRevisarStock(true);
+                    storage.update(actual);
+                }
+            }
+
+            Selector::pantallaSeccion("TICKET DE VENTA", "Revise el detalle de la venta");
+            cout << " ID de venta : " << idVentaGuardada << endl;
+            cout << " Fecha    : " << venta.getFechaFormateada() << "  Hora: " << venta.getHoraFormateada() << endl;
+            cout << " Vendedor : " << venta.getVendedor() << endl;
+            cout << " -------------------------------------------------------" << endl;
+
+            for (auto& item : carrito)
+            {
+                cout << " Producto : " << item.producto.getNombreProducto() << endl;
+                cout << " EAN      : " << item.eanLeido << endl;
+                cout << " Cantidad : " << item.cantidad << endl;
+                cout << " Precio   : $" << dinero(item.producto.getPrecio()) << endl;
+                cout << " Subtotal : $" << dinero(item.subtotal) << endl;
+                cout << " -------------------------------------------------------" << endl;
+            }
+
+            cout << " TOTAL    : $" << dinero(total) << endl;
+            cout << " Pagado   : $" << dinero(venta.getTotalPagado()) << endl;
+            if (venta.getDiferenciaPago() > 0.0)
+            {
+                cout << " Diferencia de pago: $" << dinero(venta.getDiferenciaPago()) << " (vuelto)" << endl;
+            }
+            else if (venta.getDiferenciaPago() < 0.0)
+            {
+                cout << " Diferencia de pago: $" << dinero(-venta.getDiferenciaPago()) << " (falta)" << endl;
+            }
+            else
+            {
+                cout << " Diferencia de pago: $0.00 (pago exacto)" << endl;
+            }
+            cout << " Estado   : CONFIRMADA" << endl;
+            cout << " Movimiento: VENTA" << endl;
+            cout << " Pagos:" << endl;
+            for (auto& pago : pagos)
+            {
+                cout << "   " << pago.getMediodePago() << ": $" << dinero(pago.getSubtotal()) << endl;
+            }
+
+            cout << " Stock restante:" << endl;
+            for (auto& item : carrito)
+            {
+                auto actual = storage.get<Productos>(item.producto.getIdProducto());
+                cout << "   " << actual.getNombreProducto() << ": " << actual.getStockActual() << " unidades" << endl;
+            }
+            cout << "=======================================================" << endl;
+
+            if (userComplete.getRolUsuario() == "ADMINISTRADOR")
+            {
+                if (Selector::confirmar("¿Desea anular la venta?"))
+                {
+                    vector<string> motivos;
+                    if (!listaSistema.empty())
+                    {
+                        motivos = separarLista(listaSistema.front().getmotivoCorreccion());
+                    }
+                    if (motivos.empty())
+                    {
+                        motivos = {"ROTURA", "VENCIMIENTO", "DIFERENCIA DE INVENTARIO",
+                                   "ERROR DE CARGA", "PÉRDIDA / ROBO", "OTRO"};
+                    }
+
+                    vector<pair<int, string>> opcionesMotivo;
+                    for (size_t i = 0; i < motivos.size(); i++)
+                    {
+                        opcionesMotivo.push_back(make_pair((int)i + 1, motivos[i]));
+                    }
+
+                    string motivo = "OTRO";
+                    int motivoElegido = Selector::elegirOpcion("Motivo de anulacion", opcionesMotivo);
+                    if (motivoElegido >= 1 && motivoElegido <= (int)motivos.size())
+                    {
+                        motivo = motivos[motivoElegido - 1];
+                    }
+
+                    venta.anular(userComplete.getNombreUsuario() + " " + userComplete.getApellidoUsuario(), motivo);
+
+                    int movimientosAnulacion = 0;
+                    try
+                    {
+                        storage.transaction([&]() mutable {
+
+                            VentaORM ventaAnuladaORM = storage.get<VentaORM>(idVentaGuardada);
+                            ventaAnuladaORM.estadoVenta = "ANULADA";
+                            ventaAnuladaORM.tipoMovimiento = "ANULACIÓN VENTA";
+                            ventaAnuladaORM.anuladaPor = venta.getAnuladaPor();
+                            ventaAnuladaORM.fechaHoraAnulacion = venta.getFechaHoraAnulacion();
+                            ventaAnuladaORM.motivoAnulacion = venta.getMotivoAnulacion();
+                            ventaAnuladaORM.observacion = venta.getObservacion();
+                            storage.update(ventaAnuladaORM);
+
+                            for (auto& item : carrito)
+                            {
+                                MovimientoStock movimiento = armarMovimiento(
+                                    venta.getFechaHoraAnulacion(),
+                                    item.producto,
+                                    item.eanLeido,
+                                    "ANULACIÓN VENTA",
+                                    motivo,
+                                    item.cantidad,
+                                    item.cantidad,
+                                    venta.getAnuladaPor(),
+                                    "ANULACIÓN VENTA N° " + to_string(idVentaGuardada));
+                                storage.insert(movimiento);
+                                movimientosAnulacion++;
+
+                                Productos actualAnulado = storage.get<Productos>(item.producto.getIdProducto());
+                                if (actualAnulado.getStockActual() >= 0 && actualAnulado.getRevisarStock())
+                                {
+                                    actualAnulado.setRevisarStock(false);
+                                    storage.update(actualAnulado);
+                                }
+                            }
+
+                            return true;
+                        });
+                    }
+                    catch (const exception& e)
+                    {
+                        cout << "ERROR al anular la venta: " << e.what() << endl;
+                        Consola::pausa();
+                    }
+
+                    cout << endl << " ID de venta " << idVentaGuardada << " anulada. Motivo: " << motivo << endl;
+                    cout << " Movimientos de anulacion: " << movimientosAnulacion << endl;
+                    cout << " Stock restante:" << endl;
+                    for (auto& item : carrito)
+                    {
+                        auto actual = storage.get<Productos>(item.producto.getIdProducto());
+                        cout << "   " << actual.getNombreProducto() << ": " << actual.getStockActual() << " unidades" << endl;
+                    }
+                    Consola::pausa();
+                }
+            }
+
+            Consola::pausa();
+            return;
+        }
+    }
+}
 
 void GestorBaseDatos::eliminarProducto()
 {
@@ -3185,6 +4280,7 @@ void GestorBaseDatos::eliminarProducto()
     cout << "El historial de ventas, movimientos y correcciones se conserva." << endl;
     Consola::pausa();
 }
+
 void GestorBaseDatos::mostrarUltimaVenta()
 {
     auto storage = crearStorageAlmacen();
@@ -4517,7 +5613,71 @@ bool GestorBaseDatos::marcarEanPendienteDescartado(int idPendiente, const string
         return false;
     }
 }
+
+bool GestorBaseDatos::guardarDatosCaja(CajaDiaria &objCaja)
+{
+    ////funcion para guardar los datos en la base:
+    auto almacenDatos = crearStorageAlmacen();
+    CajaDiariaORM datosGuardar;
+    datosGuardar.idCaja = 0;
+    datosGuardar.responsable = objCaja.getResponsable();
+    datosGuardar.fechaApertura = objCaja.getFechaApertura();
+    datosGuardar.fechaCierre = objCaja.getFechaCierre();
+    datosGuardar.estadoCaja = objCaja.getEstadoCaja();
+    datosGuardar.motivo = objCaja.getMotivo();
+    datosGuardar.recaudacionDia = objCaja.getRecaudacionDia();
+    datosGuardar.saldoInicial = objCaja.getSaldoInicial();
+    try
+    {
+        
+        
+        int idGenerado;
+        idGenerado = almacenDatos.insert(datosGuardar);
+        objCaja.setIdCaja(idGenerado);
+        return true; 
+
+    }
+    catch(const exception& e)
+    {
+       cout << "Error al abrir la caja para guardar:" <<endl;
+       system ("pause");
+       return false;
+    }
+
+}
+
+bool GestorBaseDatos::actualizarDatosCaja(CajaDiaria &objActualizar)
+{
+    auto almacenCaja = crearStorageAlmacen();
+
+    try
+    {
+        
+         CajaDiariaORM datos = almacenCaja.get<CajaDiariaORM>(objActualizar.getIdCaja());
+
+        datos.responsable = objActualizar.getResponsable();
+        datos.fechaApertura = objActualizar.getFechaApertura();
+        datos.fechaCierre = objActualizar.getFechaCierre();
+        datos.estadoCaja = objActualizar.getEstadoCaja();
+        datos.saldoInicial = objActualizar.getSaldoInicial();
+        datos.recaudacionDia = objActualizar.getRecaudacionDia();
+        datos.motivo = objActualizar.getMotivo();
+
+        almacenCaja.update(datos);
+        return true;
+        
+    }
+    catch(const exception& e)
+    {
+        cout << "error al actulizar datos!!" <<endl;
+        system("pause");
+        return false;    
+    }
+    
+  
+}
  
+
 bool GestorBaseDatos::AgregarEanAProducto(int idProducto, const string& eanNuevo)
 {
     ClaseUsuarios usuarioActual = ClaseUsuarios::getUsuarioLogeado();
@@ -4859,5 +6019,49 @@ void GestorBaseDatos::ingresoStockManual()
     Consola::pausa();
 }
 
+vector <Ventas> GestorBaseDatos::datosVentas()
+{
+    /////Funcion con datos para usar para mostrar los datos en la caja
+    auto abrirAlmacen = crearStorageAlmacen();
+    auto ventasORM = abrirAlmacen.get_all<VentaORM>(order_by(&VentaORM::idVenta));
+    vector <Ventas> listaDatos;
 
+    for (auto &cilado : ventasORM)
+    {
+        Ventas datos;
 
+        datos.setIdVenta(cilado.idVenta);
+        datos.setFechaVenta(cilado.fechaHora);
+        datos.setVendedor(cilado.vendedor);
+        datos.setTotalVenta(cilado.totalVenta);
+        datos.setTotalPagado(cilado.totalPagado);
+        datos.setDiferenciaPago(cilado.diferenciaPago);
+        datos.setEstadoVenta(cilado.estadoVenta == "CONFIRMADA");
+        datos.setTipoMovimiento(cilado.tipoMovimiento);
+        datos.setAnuladaPor(cilado.anuladaPor);
+        datos.setFechaHoraAnulacion(cilado.fechaHoraAnulacion);
+        datos.setMotivoAnulacion(cilado.motivoAnulacion);
+        datos.setObservacion(cilado.observacion);
+
+        listaDatos.push_back(datos);
+    }
+
+    return listaDatos;
+}
+
+void GestorBaseDatos::mostrarCaja()
+{
+    Consola::limpiarPantalla();
+    auto traerCaja = crearStorageAlmacen();
+    auto mostrarCaja = traerCaja.get_all<CajaDiariaORM>(order_by(&CajaDiariaORM::idCaja));
+    for (auto &cicladoDatos : mostrarCaja)
+    {
+        cout << "Guardado:" << cicladoDatos.recaudacionDia <<endl;
+        if (cicladoDatos.recaudacionDia == 0)
+        {
+            cout << "no hay nada guardado:" <<endl;
+        }
+
+    }
+    system("pause");
+}

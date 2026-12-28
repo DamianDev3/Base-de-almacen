@@ -5,6 +5,7 @@
 #include "../include/Entrada.h"
 #include "../include/Formato.h"
 #include "../include/Selector.h"
+#include "../include/FechayHora.h"
 #include <cmath>
 #include <ctime>
 #include <iostream>
@@ -178,18 +179,9 @@ string Ventas::getTipoMovimiento()
 
 void Ventas::ingresarFechaHoraActual()
 {
-    time_t ahora = time(nullptr);
-    tm* fechaLocal = localtime(&ahora);
-    if (fechaLocal != nullptr)
-    {
-        char buffer[20];
-        strftime(buffer, sizeof(buffer), "%Y-%m-%d %H:%M:%S", fechaLocal);
-        _fecha = string(buffer);
-    }
-    else
-    {
-        _fecha = "";
-    }
+    FechayHora ahora;
+    ahora.actualizarAhora();
+    _fecha = ahora.getFechaHoraSQL();
 }
 
 string Ventas::getFechaFormateada()
@@ -250,18 +242,9 @@ void Ventas::anular(const string& usuario, const string& motivo)
         _motivoAnulacion = "OTRO";
     }
 
-    time_t ahora = time(nullptr);
-    tm* fechaLocal = localtime(&ahora);
-    if (fechaLocal != nullptr)
-    {
-        char buffer[20];
-        strftime(buffer, sizeof(buffer), "%Y-%m-%d %H:%M:%S", fechaLocal);
-        _fechaHoraAnulacion = string(buffer);
-    }
-    else
-    {
-        _fechaHoraAnulacion = "";
-    }
+    FechayHora ahora;
+    ahora.actualizarAhora();
+    _fechaHoraAnulacion = ahora.getFechaHoraSQL();
 
     string observacion;
     if (Entrada::leerTextoLibre("Observacion: ", observacion, false, ""))

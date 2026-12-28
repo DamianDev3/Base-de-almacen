@@ -1,4 +1,5 @@
 #include "CorreccionStock.h"
+#include "../include/FechayHora.h"
 #include <cmath>
 #include <ctime>
 #include <iostream>
@@ -160,18 +161,9 @@ int CorreccionStock::getIdMovimiento() const
 
 void CorreccionStock::ingresarFechaHoraActual()
 {
-    time_t ahora = time(nullptr);
-    tm* fechaLocal = localtime(&ahora);
-    if (fechaLocal != nullptr)
-    {
-        char buffer[20];
-        strftime(buffer, sizeof(buffer), "%Y-%m-%d %H:%M:%S", fechaLocal);
-        _fechayHora = string(buffer);
-    }
-    else
-    {
-        _fechayHora = "";
-    }
+    FechayHora ahora;
+    ahora.actualizarAhora();
+    _fechayHora = ahora.getFechaHoraSQL();
 }
 
 string CorreccionStock::getFechaFormateada() const

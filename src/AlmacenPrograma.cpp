@@ -13,7 +13,7 @@ try
 {
     Consola::pantallaCompleta();
     Menus menusito;
-    menusito.Menugeneral();
+    menusito.iniciarSesion();
 }
 catch (const exception& error)
 {

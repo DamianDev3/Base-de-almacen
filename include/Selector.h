@@ -42,5 +42,6 @@ namespace Selector
 
     void establecerMenuRapido(bool habilitado);
     bool menuRapidoHabilitado();
+    void colorResaltado(bool activo);
   void pruebaPantalla();
 }

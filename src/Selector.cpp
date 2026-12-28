@@ -3,6 +3,9 @@
 #include "../include/rlutil.h"
 #include "../include/ClaseUsuarios.h"
 #include "../include/GestorBaseDatos.h"
+#include "../include/FechayHora.h"
+#include "../include/Productos.h"
+#include "../include/Menus.h"
 #include <algorithm>
 #include <cstdlib>
 #include <iostream>
@@ -184,7 +187,9 @@ namespace
         string usuario = hayUsuario
             ? "USUARIO: " + usuarioActual.getNombreUsuario() + " " + usuarioActual.getApellidoUsuario()
             : "";
-        string fecha = "FECHA: " + Consola::fechaHora();
+        FechayHora fechaActual;
+        fechaActual.actualizarAhora();
+        string fecha = "FECHA: " + fechaActual.getFechaHoraFormateada();
 
         string lineaUsuario = usuario;
         if (!lineaUsuario.empty() && !fecha.empty())
@@ -381,6 +386,25 @@ void establecerMenuRapido(bool habilitado)
 bool menuRapidoHabilitado()
 {
     return menuRapidoActivo;
+}
+
+void colorResaltado(bool activo)
+{
+    if (!hayConsola())
+    {
+        return;
+    }
+
+    prepararColores();
+
+    if (activo)
+    {
+        rlutil::setColor(rlutil::LIGHTCYAN);
+    }
+    else
+    {
+        rlutil::resetColor();
+    }
 }
 
 int leerTecla()
@@ -1335,8 +1359,7 @@ int barraLateralOverlayInterno(const string& titulo, const vector<pair<int, stri
             {
                 return devolverSeleccion(opciones[seleccion].first);
             }
-            else if (ev.tecla == TECLA_ESCAPE || ev.tecla == TECLA_FIN ||
-                     ev.tecla == 't' || ev.tecla == 'T')
+            else if ( ev.tecla == 't' || ev.tecla == 'T')
             {
                 return devolverSeleccion(CANCELADO);
             }
@@ -1363,19 +1386,156 @@ int barraLateralOverlay(const string& titulo, const vector<pair<int, string>>& o
 int barraLateralGlobal()
 {
     GestorBaseDatos datos;
-    int opciones;
-    return barraLateralOverlay(
-        "Atajos - En desarrollo :P",
+    Menus menuP;
+    Productos alta;
+    ClaseUsuarios rolDeUsuario = ClaseUsuarios::getUsuarioLogeado();
+    int otssiones;
+    bool terminar = false;
+    if (rolDeUsuario.getRolUsuario() == "ADMINISTRADOR")
+    {
+        while (!terminar)
         {
-            {1, "Base Almacen"},
-            {2, "Alta de producto"},
-            {3, "Modificar stock"},
-            {4, "Agregar EAN"},
-            {5, "Eliminar producto"},
-            {0, "Cerrar"}
-        });
+         otssiones = barraLateralOverlay(
+            "Administrador dashboard",
+            {
+                {1, "Ir a base Almacen"},
+                {2, "Ir a ventas"},
+                {3, "Ir a modificar stock"},
+                {4, "Ir a agregar EAN"},
+                {5, "Ir a eliminar producto"},
+                {0, "Ir a menu principal"}
+            });
+            switch (otssiones)
+            {
+                case 1:
+                datos.AlmacenInventario();
+                terminar = true;
+                break;
+                case 2:
+                limpiarPantalla();
+                datos.venderProducto();
+                break;
+                case 3:
+                limpiarPantalla();
+                datos.correccionStockGeneral();
+                terminar = true;
+                break;
+                case 4:
+                limpiarPantalla();
+                datos.AgregarEanAProductoDesdeMenu();
+                terminar = true;
+                break;
+                case 5:
+                limpiarPantalla();
+                datos.eliminarProducto();
+                terminar = true;
+                break;
+                case 0:  
+                menuP.Menugeneral();
+                terminar = true;
+                break;
+            default:
+            return 0;
+            break;
+            
+        }
+        
+    } 
+    
+ }//// fin del if de el administrador
 
+ if (rolDeUsuario.getRolUsuario() == "VENDEDOR")
+ {
+     while (!terminar)
+        {
+         otssiones = barraLateralOverlay(
+            "Vendedor dashboard",
+            {
+                {1, "Ir a vender producto"},
+                {2, "Ir a alta de producto"},
+                {3, "Ir a modificar stock"},
+                {4, "Ir a agregar EAN"},
+                {5, "Ir a eliminar producto"},
+                {0, "Ir a menu principal"}
+            });
+            switch (otssiones)
+            {
+                case 1:
+                datos.venderProducto();
+                break;
+                case 2:
+                limpiarPantalla();
+                alta.altaProducto();
+                break;
+                case 3:
+                limpiarPantalla();
+                datos.correccionStockGeneral();
+                break;
+                case 4:
+                limpiarPantalla();
+                datos.AgregarEanAProductoDesdeMenu();
+                break;
+                case 5:
+                limpiarPantalla();
+                datos.eliminarProducto();
+                break;
+                
+                case 0:
+                menuP.Menugeneral();
+                break;
+            default:
+            return 0;
+            break;
+            
+        }
+ }
 }
+if (rolDeUsuario.getRolUsuario() == "LOGISTICA")
+{
+    while (!terminar)
+    {
+         otssiones = barraLateralOverlay(
+            "Logistica dashboard",
+            {
+                {1, "Ir a base Almacen"},
+                {2, "Ir a alta de producto"},
+                {3, "Ir a modificar stock"},
+                {4, "Ir a agregar EAN"},
+                {5, "Ir a eliminar producto"},
+                {0, "Ir a menu principal"}
+            });
+            switch (otssiones)
+            {
+                case 1:
+                datos.AlmacenInventario();
+                break;
+                case 2:
+                limpiarPantalla();
+                alta.altaProducto();
+                break;
+                case 3:
+                limpiarPantalla();
+                datos.correccionStockGeneral();
+                break;
+                case 4:
+                limpiarPantalla();
+                datos.AgregarEanAProductoDesdeMenu();
+                break;
+                case 5:
+                limpiarPantalla();
+                datos.eliminarProducto();
+                break;
+                
+                case 0:
+                menuP.Menugeneral();
+                break;
+            default:
+            return 0;
+            break;
+            }
+    }
+}
+}////Fin de la funcion
 
 void pruebaPantalla()
 {

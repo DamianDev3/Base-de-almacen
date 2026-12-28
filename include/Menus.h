@@ -3,11 +3,12 @@
 class Menus
 {
 public:
-    void Menugeneral();
+void iniciarSesion();
+void Menugeneral();
 
 private:
-    void MenuVentas();
-    void MenuModificaciones();
-    void MenuHistorial();
+void MenuVentas();
+void MenuModificaciones();
+void MenuHistorial();
 };
 
